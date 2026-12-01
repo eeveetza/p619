@@ -1447,8 +1447,13 @@ classdef P619
                 [T, P, rho, n] = p835_std_atm_profiles(obj, hmid, atm_type);
 
                 % compute the gaseous attenuation for path 1
+                % The ray leaves the virtual terminal at zero elevation and
+                % reaches the earth station at elevation -phi_e, which is
+                % where the earth station beam points (reversed), so the
+                % beamwidth test is passed with an unrestricted beamwidth.
+                % The space station beamwidth is tested on path 2.
 
-                Ag1 = atm_attenuation_E2s(obj, f, Hmin, He, 0, phi_e, Dphi_e, h, rho, T, P, n, std_atm, atm_type);
+                Ag1 = atm_attenuation_E2s(obj, f, Hmin, He, 0, -phi_e, 360, h, rho, T, P, n, std_atm, atm_type);
 
                 % find lower and upper boundaries for each layer in path 1
 
@@ -1460,7 +1465,7 @@ classdef P619
 
                 % compute T, P, rho, n profiles at midpoint of each layer
 
-                [T, P, rho, n] = p835_std_atm_profiles(obj, h, atm_type);
+                [T, P, rho, n] = p835_std_atm_profiles(obj, hmid, atm_type);
 
                 % compute the gaseous attenuation for path 2
 
@@ -1478,10 +1483,11 @@ classdef P619
 
         end
 
-        function [Hmin, err] = solve45(obj, He, phi_e, atm_type, nit)
+        function [Hmin, err] = solve45(obj, He, phi_e, atm_type, pH)
             %%solve45 Solves iteratively equation (45) from P.619-5
             %
-            % Recommendation ITU-R P.619-5, Equation (45)
+            % Recommendation ITU-R P.619-5, Equation (45), terminated by
+            % equation (47) of Recommendation ITU-R P.619-6
             %
             % Inputs
             % Variable    Unit     Type     Description
@@ -1493,30 +1499,53 @@ classdef P619
             %                               32 - ITU-R P.835 winter mid-latitude reference atmosphere
             %                               41 - ITU-R P.835 summer high-latitude reference atmosphere
             %                               42 - ITU-R P.835 winter high-latitude reference atmosphere
-            % nit         n.u.     int      number of iterations
+            % pH          n.u.     float    (optional) accuracy of Hmin is 10^-pH, equation (47);
+            %                               typically 5 to 10, default 8
             % Outputs:
             % Hmin        km       float    Altitude of the virtual terminal where the radio beam is parallel to the Earth's surface
+            % err         km       float    Change in Hmin at the last iteration
 
-            % TODO: update this function to include precision and number of
-            % iterations
+            if (nargin < 5 || isempty(pH))
+                pH = 8;
+            end
+
+            nmax = 100;   % safeguard on the number of iterations
+
             Reff = 6371;
 
             [~, ~, ~, ne] = p835_std_atm_profiles(obj, He, atm_type);
 
             C = (Reff + He) * ne * cosd(phi_e);
 
-            Hmin_old = He;
             Hmin_new = He;
+            converged = false;
 
-            for i = 1:nit
+            for i = 1:nmax
 
                 Hmin_old = Hmin_new;
+
+                if (Hmin_old < 0)
+                    error('solve45: Hmin falls below 0 km (the ray meets the Earth); Case 2 cannot be applied for He = %g km and phi_e = %g deg.', He, phi_e);
+                end
 
                 [~, ~, ~, nmin] = p835_std_atm_profiles(obj, Hmin_old, atm_type);
 
                 Hmin_new = C / nmin - Reff;
 
+                % Termination criterion, equation (47)
+                if abs(Hmin_new - Hmin_old) <= abs(Hmin_new + Hmin_old) * 10^(-pH)
+                    converged = true;
+                    break
+                end
 
+            end
+
+            if (~converged)
+                warning('solve45: equation (47) not satisfied after %d iterations.', nmax);
+            end
+
+            if (Hmin_new < 0)
+                error('solve45: Hmin falls below 0 km (the ray meets the Earth); Case 2 cannot be applied for He = %g km and phi_e = %g deg.', He, phi_e);
             end
 
             Hmin = Hmin_new;
