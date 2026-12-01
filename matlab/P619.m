@@ -1342,9 +1342,10 @@ classdef P619
 
                 % Step by step procedure
 
-                % Only if a nadir path phi_s ~= 90 compute Steps 1-3
+                % Steps 1-3 are skipped for a zenith path, phi_e = 90 (the
+                % Rec says "nadir"; KI-P619-6-009)
 
-                if (phi_s ~= 90)
+                if (phi_e ~= 90)
 
                     % Step 1: Use Snell's law in polar coordinates to calculate the
                     % incident elevation angle phi_cs, in degrees, at the soace
