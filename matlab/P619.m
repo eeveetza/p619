@@ -908,6 +908,141 @@ classdef P619
             J(k) = 6.9 + 20*log10( sqrt((nu(k) - 0.1).^2 + 1) + nu(k) - 0.1 );   % (31)
         end
 
+        function [nu, J] = p526_slant_path_bullington(obj, x, y, lambda)
+            %% p526_slant_path_bullington Bullington knife-edge loss for an Earth-space slant path
+            %
+            % Recommendation ITU-R P.526-16, Sec 4.6.1, Eq (26), (31), Fig. 15
+            %
+            % The terrain is given in a frame aligned with the direct ray
+            % from the earth-based antenna towards the space station, which
+            % is at great distance, so rays to it are parallel and the d2
+            % term of Eq (26) is omitted.
+            %
+            % Inputs
+            % Variable    Unit     Type     Description
+            % x           m        float    Distance of each terrain point along the direct ray (> 0)
+            % y           m        float    Height of each terrain point perpendicular to the direct ray
+            %                               (positive above the ray)
+            % lambda      m        float    Wavelength
+            %
+            % Outputs:
+            % nu          -        float    Diffraction parameter (-Inf if there is no terrain)
+            % J           dB       float    Bullington knife-edge loss, Eq (31), 0 for nu <= -0.78
+
+            if isempty(x)
+                nu = -Inf;
+                J = 0;
+                return
+            end
+
+            h = max(y);
+
+            if (h > 0)
+                % Not line-of-sight: h is the perpendicular distance between
+                % the direct ray and the parallel ray tangent to the
+                % terrain; d1 runs along the direct ray to the foot of the
+                % apex where that ray meets the steepest ray from the
+                % antenna (angle alpha1), Fig. 15
+
+                alpha1 = max(atan2(y, x));
+                d1 = h / tan(alpha1);
+                nu = h * sqrt(2 / (lambda * d1));                     % (26), d2 omitted
+            else
+                % Line-of-sight: h is negative, taken where the Fresnel
+                % clearance is smallest, i.e. where nu is largest
+                nu = max(y .* sqrt(2 ./ (lambda * x)));               % (26), d2 omitted
+            end
+
+            J = p526_knife_edge_loss(obj, nu);                        % (31)
+        end
+
+        function Le = p526_slant_path_plane_earth(obj, x, y, lambda)
+            %% p526_slant_path_plane_earth Effective plane-Earth loss for an Earth-space slant path
+            %
+            % Recommendation ITU-R P.526-16, Sec 4.6.2, Eq (68), Fig. 16
+            %
+            % Terrain points are raised perpendicular to the direct ray by
+            % R = sqrt(lambda*d1/pi), i.e. 1/sqrt(pi) of the first Fresnel
+            % radius (KI-P526-16-016), before the tangent rays are found.
+            % With the space station at great distance, Eq (68) is used with
+            % h the height of the obstruction triangle.
+            %
+            % Inputs
+            % Variable    Unit     Type     Description
+            % x           m        float    Distance of each terrain point along the direct ray (> 0)
+            % y           m        float    Height of each terrain point perpendicular to the direct ray
+            % lambda      m        float    Wavelength
+            %
+            % Outputs:
+            % Le          dB       float    Effective plane-Earth obstruction loss relative to free space
+            %                               (0 if the raised terrain does not reach the direct ray)
+
+            Le = 0;
+
+            if isempty(x)
+                return
+            end
+
+            yr = y + sqrt(lambda * x / pi);      % raised terrain
+
+            h = max(yr);
+
+            if (h <= 0)
+                return
+            end
+
+            alpha1 = max(atan2(yr, x));
+
+            q = pi * alpha1 * h / lambda;
+
+            % -40 log10( sqrt(q+1) - sqrt(q) ), written without the
+            % subtraction so large q keeps its precision
+            Le = 40 * log10( sqrt(q + 1) + sqrt(q) );                 % (68)
+        end
+
+        function [Leb, J, Le, nu] = p526_slant_path_diffraction(obj, fGHz, x, y)
+            %% p526_slant_path_diffraction Diffraction loss for a general Earth-space slant path
+            %
+            % Recommendation ITU-R P.526-16, Sec 4.6.3, Eq (69), (70)
+            %
+            % Blends the Bullington knife-edge loss (Sec 4.6.1) with the
+            % effective plane-Earth loss (Sec 4.6.2). If nu <= -0.78 the
+            % diffraction loss is zero (Sec 4.6.1).
+            %
+            % Eq (70) has no upper limit, so k_b would exceed 1 for
+            % Le > 96 dB (KI-P526-16-018); k_b is capped at 1 here, which
+            % does not arise within the 50 dB range the Rec states.
+            %
+            % Inputs
+            % Variable    Unit     Type     Description
+            % fGHz        GHz      float    Frequency
+            % x           m        float    Distance of each terrain point along the direct ray (> 0)
+            % y           m        float    Height of each terrain point perpendicular to the direct ray
+            %
+            % Outputs:
+            % Leb         dB       float    Blended slant-path diffraction loss, Eq (69)
+            % J           dB       float    Bullington knife-edge loss, Sec 4.6.1
+            % Le          dB       float    Effective plane-Earth loss, Sec 4.6.2
+            % nu          -        float    Diffraction parameter of the Bullington construction
+
+            lambda = 0.299792458 / fGHz;     % m
+
+            [nu, J] = p526_slant_path_bullington(obj, x, y, lambda);
+
+            Le = 0;
+            Leb = 0;
+
+            if (nu <= -0.78)
+                return
+            end
+
+            Le = p526_slant_path_plane_earth(obj, x, y, lambda);
+
+            kb = min(max((Le - 26) / 70, 0), 1);                      % (70)
+
+            Leb = kb * J + (1 - kb) * Le;                             % (69)
+        end
+
 
         function y = get_interp2(obj, mapstr, phie, phin)
             %get_inter2 Interpolates the value from Map at a given phie,phin
