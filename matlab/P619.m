@@ -988,13 +988,23 @@ classdef P619
             % Step 6: Calculate the elevation angle of the straight line
             %from the earth-based station to the space station
 
-            theta_0 = atan2d(Gts, Z2);                                %(23)
+            % The Rec defines atan2(x, y) as arctan(x/y), the reverse of
+            % MATLAB's atan2d(Y, X) = arctan(Y/X). Read literally, Eq (23)
+            % would give the zenith angle; the elevation is the
+            % four-quadrant arctan of Z2/Gts (KI-P619-6-004 in the ITU-R
+            % P.619-6 notes).
+
+            theta_0 = atan2d(Z2, Gts);                                %(23)
 
             % Step 7: Initially calculate the azimuthal bearing of the
             % straight line from the earth-based station to the space
             % station relative to true South
 
-            psi = atan2d(X2, Y2);                                     %(24)
+            % Four-quadrant arctan of Y2/X2: X2 points south and Y2 east
+            % of the earth-based station, so psi is measured from south
+            % towards east (KI-P619-6-004)
+
+            psi = atan2d(Y2, X2);                                     %(24)
 
             % Step 8: Reassign psi to be eastwards from true North by
             % subtracting it from a half-circle. Depending on the
@@ -1003,7 +1013,10 @@ classdef P619
             % indeterminate if the elevation angle represents a vertical
             % path
 
-            psi = 180 - psi;              % TODO: Make sure this is correct
+            % atan2d returns (-180, 180], so 180 - psi lies in [0, 360);
+            % mod keeps it there. Due south gives 180, due east 90.
+
+            psi = mod(180 - psi, 360);
 
             % Equation (23) gives the elevation angle of the ray at the
             % earth-based station which would exist in the absence of
