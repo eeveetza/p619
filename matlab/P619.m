@@ -94,8 +94,15 @@ classdef P619
             %
             % 'theta'     deg      float    path elevation angle
             %
-            % 'Ld'        dB       float    Diffraction loss due to a local obstruction from ITU-R P.526
-            %                               (see tl_dtb), default 0 (no obstacle in the first Fresnel zone)
+            % 'Ld'        dB       float    Diffraction loss L_d (see tl_dtb). Default []: computed for
+            %                               terrain from the profile d, h (ld_terrain). Give a value to
+            %                               override it, e.g. 0 for no obstruction
+            % 'LdMethod'  -        string   Method for the computed L_d: 'slantpath' (ITU-R P.526-16
+            %                               Sec 4.6, default) or 'knifeedge' (Sec 4.6.1 only)
+            %
+            % The terrain profile d (km from the earth-based station) and h
+            % (m above sea level) should run along the azimuth towards the
+            % space station (Attachment A, Step 8).
             % Outputs:
             %
             % Lb          dB       float    Basic transmission loss
@@ -132,7 +139,8 @@ classdef P619
             addParameter(iP, 'Ap', [], @(x) isempty(x) || isnumeric(x));
             addParameter(iP, 'tau', [], @(x) assert( isempty(x) || (isnumeric(x) && (x == 0 || x == 45 || x == 90)), "tau can take take the values 0, 45 or 90." ) );
             addParameter(iP, 'theta', [], @(x) isempty(x) || isnumeric(x));
-            addParameter(iP, 'Ld', 0, @(x) isnumeric(x) && isscalar(x) && x >= 0);
+            addParameter(iP, 'Ld', [], @(x) isempty(x) || (isnumeric(x) && isscalar(x) && x >= 0));
+            addParameter(iP, 'LdMethod', 'slantpath', @(x) any(validatestring(x, {'slantpath', 'knifeedge'})));
 
 
             % Parse optional inputs
@@ -251,11 +259,20 @@ classdef P619
 
             [d_hoz, th_hoz] = p452_path_profile(obj, d, h, He*1000, ae);
 
-            % Ducting-enhanced diffraction loss not exceeded for p1% of
-            % the time, equation (13), with Ld from ITU-R P.526 given as
-            % an input (Ld = 0 if no obstacle, giving Ldtb = 0)
+            % Diffraction loss L_d due to terrain, from the profile along
+            % the ray at the apparent elevation (ITU-R P.526-16 Sec 4.6),
+            % unless given as an input
 
-            Ldtb = tl_dtb(obj, fGHz, p1, lat_e, th_hoz, d_hoz, opts.Ld);
+            if isempty(opts.Ld)
+                Ld = ld_terrain(obj, fGHz, He, theta_0, d, h, opts.LdMethod);
+            else
+                Ld = opts.Ld;
+            end
+
+            % Ducting-enhanced diffraction loss not exceeded for p1% of
+            % the time, equation (13) (Ld = 0 gives Ldtb = 0)
+
+            Ldtb = tl_dtb(obj, fGHz, p1, lat_e, th_hoz, d_hoz, Ld);
 
             % Total basic transmission loss (Equation 14)
 
@@ -266,6 +283,7 @@ classdef P619
             L.Ag = Ag;
             L.Abs = Abs;
             L.Ast = Ast;
+            L.Ld = Ld;
             L.Ldtb = Ldtb;
         end
 
