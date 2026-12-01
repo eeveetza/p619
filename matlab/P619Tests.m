@@ -369,9 +369,11 @@ classdef P619Tests < matlab.unittest.TestCase
                 return;
             end
             
-            % Read both files as text to ensure exact match
-            currentText = fileread(currentFile);
-            approvedText = fileread(approvedFile);
+            % Read both files as text to ensure exact match. Line endings
+            % are ignored: git may check the approved file out with CRLF
+            % (core.autocrlf) while fprintf writes LF.
+            currentText = strrep(fileread(currentFile), sprintf('\r\n'), newline);
+            approvedText = strrep(fileread(approvedFile), sprintf('\r\n'), newline);
             
             % Verify
             testCase.verifyEqual(currentText, approvedText, ...
