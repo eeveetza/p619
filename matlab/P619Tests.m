@@ -719,6 +719,130 @@ classdef P619Tests < matlab.unittest.TestCase
 
             testCase.verifyFalse(calc(r1, r2, 30, 0), 'No rain should give no scatter');
         end
+
+        function p526_knife_edge_loss_eq31(testCase)
+            % Test: p526_knife_edge_loss_eq31
+            % ITU-R P.526-16 Sec 4.1, Eq (31), zero for nu <= -0.78.
+            % Expected values computed independently.
+
+            obj = testCase.ITURP619;
+            nu  = [-2, -0.78, -0.7, 0, 1, 2.4];
+            expected = [0, 0, 0.536124386675988, 6.032852208563606, 13.925728934959924, 20.539266129732031];
+            testCase.verifyEqual(obj.p526_knife_edge_loss(nu), expected, 'AbsTol', 1e-12);
+        end
+
+        function p526_slant_path_method(testCase)
+            % Test: p526_slant_path_method
+            % ITU-R P.526-16 Sec 4.6 on profiles given relative to the
+            % direct ray (x along it, y perpendicular, metres), 10 GHz.
+            % Expected values computed independently from Eq (26), (31),
+            % (68)-(70) with the terrain raised by sqrt(lambda d1 / pi).
+
+            obj = testCase.ITURP619;
+            f = 10;
+            lambda = 0.299792458 / f;
+
+            % name, x, y, Leb, J, Le, nu
+            cases = { ...
+                'single wall',  1000,              10,          34.730156939193009, 21.152285689760639, 37.360721639857395,  2.582882479704224; ...
+                'clear path',   1000,              -5,           0,                  0,                  0,                 -1.291441239852112; ...
+                'grazing',      [500 1000 2000],   [-1 -2 -3],   9.625308061691941,  2.991879449676317,  9.625308061691941, -0.365274743281356; ...
+                'two hills',    [800 1500 3000],   [6 12 -20],  34.748752010542404, 20.981397414925521, 37.437602456289781,  2.530697656339951; ...
+            };
+
+            for k = 1:size(cases, 1)
+                [name, x, y] = cases{k, 1:3};
+                [Leb, J, Le, nu] = obj.p526_slant_path_diffraction(f, x, y);
+                testCase.verifyEqual(Leb, cases{k, 4}, 'AbsTol', 1e-9, [name ' (Leb)']);
+                testCase.verifyEqual(J,   cases{k, 5}, 'AbsTol', 1e-9, [name ' (J)']);
+                testCase.verifyEqual(Le,  cases{k, 6}, 'AbsTol', 1e-9, [name ' (Le)']);
+                testCase.verifyEqual(nu,  cases{k, 7}, 'AbsTol', 1e-9, [name ' (nu)']);
+
+                [nuB, JB] = obj.p526_slant_path_bullington(x, y, lambda);
+                testCase.verifyEqual([nuB, JB], [cases{k, 7}, cases{k, 5}], 'AbsTol', 1e-9, [name ' (Bullington alone)']);
+            end
+
+            % No terrain at all
+            [Leb, J, Le, nu] = obj.p526_slant_path_diffraction(f, [], []);
+            testCase.verifyEqual([Leb, J, Le], [0, 0, 0]);
+            testCase.verifyEqual(nu, -Inf);
+        end
+
+        function slant_path_terrain_profile_frames(testCase)
+            % Test: slant_path_terrain_profile_frames
+            % ITU-R P.619-6 Attachment E ray and the rotation into the
+            % direct-ray frame. Expected values computed independently.
+
+            obj = testCase.ITURP619;
+
+            % Traced ray, apparent elevation 0.5 deg from sea level: after
+            % one 1 km step Hr = 0.5 deg in rad (km), Eq (56)
+            [x, y] = obj.slant_path_terrain_profile(0, 0.5, [0, 1], [0, 0]);
+            testCase.verifyEqual(x, 999.961924997367532, 'AbsTol', 1e-6);
+            testCase.verifyEqual(y, -8.726313976022007, 'AbsTol', 1e-6);
+
+            % Straight ray, 12 deg (Eq (59)), station at 10 m
+            [x, y] = obj.slant_path_terrain_profile(0.01, 12, [0, 0.5, 1.0, 1.5], [0, 0, 250, 0]);
+            testCase.verifyEqual(x, [486.99060419937, 1028.030089492647, 1465.1055708583337], 'AbsTol', 1e-6);
+            testCase.verifyEqual(y, [-113.75651282260475, 26.766967732805902, -321.82173489146027], 'AbsTol', 1e-6);
+
+            % Zenith path over flat terrain: nothing in front of the ray
+            [x, y] = obj.slant_path_terrain_profile(0, 90, [0, 1, 2], [0, 0, 0]);
+            testCase.verifyEmpty(x);
+            testCase.verifyEmpty(y);
+        end
+
+        function ld_terrain_methods(testCase)
+            % Test: ld_terrain_methods
+            % L_d from a terrain profile, theta_0 = 12 deg (refraction
+            % negligible, so theta = theta_0), 10 GHz: the slant-path method
+            % of P.526-16 Sec 4.6 and the Bullington knife edge alone.
+
+            obj = testCase.ITURP619;
+            d = [0, 0.5, 1.0, 1.5]; h = [0, 0, 250, 0];
+
+            Ld = obj.ld_terrain(10, 0.01, 12, d, h);
+            testCase.verifyEqual(Ld, 43.419041284125221, 'AbsTol', 1e-9, 'slantpath (default)');
+
+            [Ld, J, Le] = obj.ld_terrain(10, 0.01, 12, d, h, 'slantpath');
+            testCase.verifyEqual([Ld, J, Le], [43.419041284125221, 29.514000880660653, 51.279013182902382], 'AbsTol', 1e-9);
+
+            Ld = obj.ld_terrain(10, 0.01, 12, d, h, 'knifeedge');
+            testCase.verifyEqual(Ld, 29.514000880660653, 'AbsTol', 1e-9, 'knifeedge');
+
+            % Clear terrain gives no loss
+            testCase.verifyEqual(obj.ld_terrain(10, 0.01, 12, d, [0, 0, 0, 0]), 0);
+        end
+
+        function tl_p619_single_computed_ld(testCase)
+            % Test: tl_p619_single_computed_ld
+            % tl_p619_single computes L_d from the profile unless 'Ld' is
+            % given, using the method chosen by 'LdMethod'. A GEO
+            % satellite on the same meridian seen from 45N is at about
+            % 38 deg, so a 1000 m ridge 1 km away obstructs the ray.
+
+            obj = testCase.ITURP619;
+            fGHz = 20; He = 0.01; lat_e = 45; lon_e = 9;
+            d = [0, 0.5, 1.0, 1.5]; h = [0, 0, 1000, 0];
+
+            calc = @(varargin) obj.tl_p619_single(fGHz, 38000, true, 50, He, 35786, 38.18, 0, 360, 1, ...
+                0, lat_e, lon_e, lon_e, 50, 40, d, h, varargin{:});
+
+            [~, theta_0, ~] = obj.straight_line_e2s(35786, He, 0, lat_e, 0);
+
+            L = calc();
+            testCase.verifyGreaterThan(L.Ld, 0, 'The ridge should obstruct the ray');
+            testCase.verifyEqual(L.Ld, obj.ld_terrain(fGHz, He, theta_0, d, h, 'slantpath'), 'AbsTol', 1e-12);
+            % p1 = 50% is above beta at 45 deg latitude, so L_dtb = L_d (Eq (13))
+            testCase.verifyEqual(L.Ldtb, L.Ld, 'AbsTol', 1e-12);
+
+            Lk = calc('LdMethod', 'knifeedge');
+            testCase.verifyEqual(Lk.Ld, obj.ld_terrain(fGHz, He, theta_0, d, h, 'knifeedge'), 'AbsTol', 1e-12);
+
+            L0 = calc('Ld', 0);
+            testCase.verifyEqual(L0.Ld, 0);
+            testCase.verifyEqual(L.Lb - L0.Lb, L.Ldtb, 'AbsTol', 1e-9);
+        end
     end
 
     methods (Access = private)
