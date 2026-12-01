@@ -1043,6 +1043,133 @@ classdef P619
             Leb = kb * J + (1 - kb) * Le;                             % (69)
         end
 
+        function [x, y] = slant_path_terrain_profile(obj, Ht, theta, d, h)
+            %% slant_path_terrain_profile Terrain relative to the ray towards the space station
+            %
+            % Recommendation ITU-R P.619-6, Sec 2.6 and Attachment E
+            %
+            % Traces the ray from the earth-based station at the apparent
+            % elevation theta (Attachment E, Eq (51)-(58); Eq (59) above 5
+            % degrees, where refraction is ignored) and expresses each
+            % terrain point relative to it: y is its height perpendicular to
+            % the ray and x its distance along the ray. This gives the
+            % "direct ray" frame used by ITU-R P.526-16 Sec 4.6. Measuring
+            % terrain relative to the refracted ray, rather than a straight
+            % line, is how this implementation joins the two Recs.
+            %
+            % For theta <= 5 deg, y = (h - Hr) cos(theta) and
+            % x = d / cos(theta) + y tan(theta), with Hr the traced ray
+            % height interpolated at d; points beyond the end of the trace
+            % (ray above 10 km) cannot obstruct and are dropped. For
+            % theta > 5 deg the straight ray is rotated exactly, which also
+            % covers 90 deg. Only points with x > 0 are returned; the first
+            % profile point (the earth-based station itself) is not used.
+            %
+            % Inputs
+            % Variable    Unit     Type     Description
+            % Ht          km       float    Altitude of the earth-based station antenna (above sea level)
+            % theta       deg      float    Apparent elevation angle of the path at the earth-based station
+            % d           km       float    Terrain profile distances from the earth-based station, along
+            %                               the azimuth towards the space station (Attachment A, Step 8)
+            % h           m        float    Terrain profile heights above sea level
+            %
+            % Outputs:
+            % x           m        float    Distance of each terrain point along the ray
+            % y           m        float    Height of each terrain point perpendicular to the ray
+
+            Re = 6371;
+
+            d = d(:).';
+            h = h(:).' / 1000;       % km
+
+            k = d > 0;
+            d = d(k);
+            h = h(k);
+
+            if (theta <= 5)
+
+                [Dc, Hr] = beam_clearance(obj, Ht, theta);
+
+                k = d <= Dc(end);
+                d = d(k);
+                h = h(k);
+
+                Hr_d = interp1(Dc, Hr, d, 'linear');
+
+                y = (h - Hr_d) * cosd(theta);                    % km
+                x = d / cosd(theta) + y * tand(theta);           % km
+
+            else
+
+                % Straight ray, Eq (59): height of terrain above the plane
+                % tangent at the station, then rotated by theta
+                dz = h - Ht - d.^2 / (2*Re);                     % km
+
+                y = dz * cosd(theta) - d * sind(theta);          % km
+                x = d * cosd(theta) + dz * sind(theta);          % km
+
+            end
+
+            x = 1000 * x;
+            y = 1000 * y;
+
+            k = x > 0;
+            x = x(k);
+            y = y(k);
+        end
+
+        function [Ld, J, Le] = ld_terrain(obj, fGHz, He, theta_0, d, h, method)
+            %% ld_terrain Diffraction loss L_d due to terrain on an Earth-space path
+            %
+            % Recommendation ITU-R P.619-6, Sec 2.6, with ITU-R P.526-16
+            %
+            % The free-space elevation theta_0 (Attachment A) is converted
+            % to the apparent elevation with equation (25) of Attachment B
+            % for theta_0 <= 10 deg (outside -1 to 10 deg it warns); above
+            % 10 deg refraction is negligible and theta_0 is used. The
+            % terrain is expressed relative to the traced ray
+            % (slant_path_terrain_profile) and L_d is found by:
+            %   'slantpath'  - P.526-16 Sec 4.6, Eq (69) (default)
+            %   'knifeedge'  - P.526-16 Sec 4.6.1, Bullington knife edge J(nu) only
+            %
+            % Inputs
+            % Variable    Unit     Type     Description
+            % fGHz        GHz      float    Frequency
+            % He          km       float    Altitude of the earth-based station antenna (above sea level)
+            % theta_0     deg      float    Free-space elevation angle of the path
+            % d           km       float    Terrain profile distances from the earth-based station
+            % h           m        float    Terrain profile heights above sea level
+            % method      -        string   'slantpath' (default) or 'knifeedge'
+            %
+            % Outputs:
+            % Ld          dB       float    Diffraction loss due to terrain
+            % J           dB       float    Bullington knife-edge loss, Sec 4.6.1
+            % Le          dB       float    Effective plane-Earth loss, Sec 4.6.2 (0 for 'knifeedge')
+
+            if (nargin < 7 || isempty(method))
+                method = 'slantpath';
+            end
+
+            if (theta_0 <= 10)
+                theta = fs2apparent(obj, theta_0, He);           % (25)
+            else
+                theta = theta_0;
+            end
+
+            [x, y] = slant_path_terrain_profile(obj, He, theta, d, h);
+
+            switch lower(method)
+                case 'slantpath'
+                    [Ld, J, Le] = p526_slant_path_diffraction(obj, fGHz, x, y);
+                case 'knifeedge'
+                    [~, J] = p526_slant_path_bullington(obj, x, y, 0.299792458 / fGHz);
+                    Le = 0;
+                    Ld = J;
+                otherwise
+                    error('ld_terrain: method must be ''slantpath'' or ''knifeedge''.');
+            end
+        end
+
 
         function y = get_interp2(obj, mapstr, phie, phin)
             %get_inter2 Interpolates the value from Map at a given phie,phin
