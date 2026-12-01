@@ -882,6 +882,32 @@ classdef P619
             return
         end
 
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+        %        Recommendation ITU-R P.526-16: diffraction loss L_d             %
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+        function J = p526_knife_edge_loss(obj, nu)
+            %% p526_knife_edge_loss Single knife-edge diffraction loss J(nu)
+            %
+            % Recommendation ITU-R P.526-16, Sec 4.1, Eq (31)
+            %
+            % Eq (31) is given for nu > -0.78 only. Below that the loss is
+            % taken as zero, as Sec 4.5.1 and Sec 4.6.1 do (KI-P526-16-033).
+            %
+            % Inputs
+            % Variable    Unit     Type     Description
+            % nu          -        float    Diffraction parameter (scalar or array), Eq (26)-(29)
+            %
+            % Outputs:
+            % J           dB       float    Knife-edge diffraction loss, same size as nu
+
+            J = zeros(size(nu));
+
+            k = nu > -0.78;
+
+            J(k) = 6.9 + 20*log10( sqrt((nu(k) - 0.1).^2 + 1) + nu(k) - 0.1 );   % (31)
+        end
+
 
         function y = get_interp2(obj, mapstr, phie, phin)
             %get_inter2 Interpolates the value from Map at a given phie,phin
