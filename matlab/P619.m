@@ -202,9 +202,14 @@ classdef P619
             Abs = beam_spreading_loss(obj, theta_0, Hlower);
 
             %% Tropospheric scintillation
-            % Computation of Nwet using the maps at the earth station site
+            % Computation of Nwet using the maps at the earth station site.
+            % The scintillation intensity follows ITU-R P.618 Sec 2.4.1
+            % (Attachment D, D.2), which uses the median Nwet for the
+            % average year; p2 enters only through equations (49a)/(49b).
+            % This also allows the full range of p2 in Attachment D, D.1
+            % (0.001% to 99.999%), which the 0.1%-99% Nwet maps do not.
 
-            Nwet = get_interp2_Nwet_Annual_time_location(obj, p2, lon_e, lat_e);
+            Nwet = get_interp2_Nwet_Annual_time_location(obj, 50, lon_e, lat_e);
 
             Ast = tropospheric_scintillation(obj, fGHz, p2, Nwet, theta_0, Ga);
             
