@@ -88,6 +88,9 @@ classdef P619
             %                               circular pol:   tau = 45
             %
             % 'theta'     deg      float    path elevation angle
+            %
+            % 'Ld'        dB       float    Diffraction loss due to a local obstruction from ITU-R P.526
+            %                               (see tl_dtb), default 0 (no obstacle in the first Fresnel zone)
             % Outputs:
             %
             % Lb          dB       float    Basic transmission loss
@@ -124,7 +127,8 @@ classdef P619
             addParameter(iP, 'Ap', [], @(x) isempty(x) || isnumeric(x));
             addParameter(iP, 'tau', [], @(x) assert( isempty(x) || (isnumeric(x) && (x == 0 || x == 45 || x == 90)), "tau can take take the values 0, 45 or 90." ) );
             addParameter(iP, 'theta', [], @(x) isempty(x) || isnumeric(x));
-            
+            addParameter(iP, 'Ld', 0, @(x) isnumeric(x) && isscalar(x) && x >= 0);
+
 
             % Parse optional inputs
             parse(iP, varargin{:});
@@ -217,18 +221,22 @@ classdef P619
 
             [d_hoz, th_hoz] = p452_path_profile(obj, d, h, He*1000, ae);
 
-            % Compute LdB
-            
+            % Ducting-enhanced diffraction loss not exceeded for p1% of
+            % the time, equation (13), with Ld from ITU-R P.526 given as
+            % an input (Ld = 0 if no obstacle, giving Ldtb = 0)
+
+            Ldtb = tl_dtb(obj, fGHz, p1, lat_e, th_hoz, d_hoz, opts.Ld);
+
             % Total basic transmission loss (Equation 14)
 
-            Lb = Lbfs + Ax + Ag + Abs + Ast; % + Ldtb;
+            Lb = Lbfs + Ax + Ag + Abs + Ast + Ldtb;
             L.Lb = Lb;
             L.Lbfs = Lbfs;
             L.Ax = Ax;
             L.Ag = Ag;
             L.Abs = Abs;
             L.Ast = Ast;
-            % L.Ldtb = Ldtb;
+            L.Ldtb = Ldtb;
         end
 
 
