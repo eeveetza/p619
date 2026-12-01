@@ -11,7 +11,12 @@
 %     where correlations of temporal variability and location variability
 %     may be influential.
 %
-%     Ionospheric scintillation from Rec. ITU-R P.531 is not implemented
+%     Ionospheric scintillation from Rec. ITU-R P.531 is not implemented:
+%     the software for P.531 is Fortran under a licence that restricts
+%     redistribution and limits use to scientific purposes (see ITU-R
+%     contribution 3M/295). In equation (14) A_s is therefore 0 below
+%     10 GHz, where the Recommendation uses ionospheric scintillation;
+%     the tropospheric term is not substituted.
 %
 %     This implementation is not yet complete and is work under progress
 %
@@ -207,7 +212,7 @@ classdef P619
             Hlower = He;
             Abs = beam_spreading_loss(obj, theta_0, Hlower);
 
-            %% Tropospheric scintillation
+            %% Scintillation
             % Computation of Nwet using the maps at the earth station site.
             % The scintillation intensity follows ITU-R P.618 Sec 2.4.1
             % (Attachment D, D.2), which uses the median Nwet for the
@@ -215,9 +220,23 @@ classdef P619
             % This also allows the full range of p2 in Attachment D, D.1
             % (0.001% to 99.999%), which the 0.1%-99% Nwet maps do not.
 
-            Nwet = get_interp2_Nwet_Annual_time_location(obj, 50, lon_e, lat_e);
+            % Eq (14) takes A_s from ionospheric scintillation below 10 GHz
+            % and from tropospheric scintillation above. Ionospheric
+            % scintillation (Sec 2.5.1, Rec. ITU-R P.531) is not
+            % implemented, so A_s = 0 below 10 GHz rather than substituting
+            % the tropospheric term. At exactly 10 GHz, where Eq (14) is
+            % silent (KI-P619-6-012), the tropospheric term is used, as
+            % Sec 2.5.1 allows ionospheric scintillation to be ignored from
+            % 10 GHz.
 
-            Ast = tropospheric_scintillation(obj, fGHz, p2, Nwet, theta_0, Ga);
+            if (fGHz < 10)
+                warning('tl_p619_single: ionospheric scintillation (Rec. ITU-R P.531) is not implemented; A_s = 0 below 10 GHz.');
+                Ast = 0;
+            else
+                Nwet = get_interp2_Nwet_Annual_time_location(obj, 50, lon_e, lat_e);
+
+                Ast = tropospheric_scintillation(obj, fGHz, p2, Nwet, theta_0, Ga);
+            end
             
             %% Diffraction/Ducting due to obstruction
 
