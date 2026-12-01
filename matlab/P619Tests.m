@@ -634,6 +634,33 @@ classdef P619Tests < matlab.unittest.TestCase
             testCase.verifyEqual(L.Ax, -20*log10(sin(thetaF)), 'RelTol', 1e-9, 'At 5 GHz');
         end
 
+        function tl_p619_single_scintillation_below_10GHz(testCase)
+            % Test: tl_p619_single_scintillation_below_10GHz
+            % Eq (14) of ITU-R P.619-6 uses ionospheric scintillation below
+            % 10 GHz. It is not implemented (Rec. ITU-R P.531), so A_s = 0
+            % there with a warning, and the tropospheric term is not
+            % substituted. From 10 GHz the tropospheric term is used.
+
+            obj = testCase.ITURP619;
+            p2 = 1;   % short-term percentage, where A_s is not zero
+            calc = @(fGHz) obj.tl_p619_single(fGHz, 100, true, 50, 0, 100, 90, 90, 2, 1, ...
+                45, 45, 9, 9, p2, 20, [0, 25, 50], [0, 0, 0]);
+
+            for f = [3, 5, 9.99]
+                lastwarn('');
+                L = calc(f);
+                testCase.verifyEqual(L.Ast, 0, sprintf('A_s at %g GHz', f));
+                testCase.verifySubstring(lastwarn, 'P.531', sprintf('Warning at %g GHz', f));
+            end
+
+            for f = [10, 20]
+                lastwarn('');
+                L = calc(f);
+                testCase.verifyNotEqual(L.Ast, 0, sprintf('A_s at %g GHz', f));
+                testCase.verifyFalse(contains(lastwarn, 'P.531'), sprintf('No P.531 warning at %g GHz', f));
+            end
+        end
+
         function attachment_b_range_and_vectors(testCase)
             % Test: attachment_b_range_and_vectors
             % fs2apparent and apparent2fs accept vectors, warn outside
