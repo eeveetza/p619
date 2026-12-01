@@ -2623,7 +2623,10 @@ classdef P619
             % Step 4: Calculate the power leaving the other end of the
             % cylinder representing the unwanted beam
 
-            [gamma_r, ~] = specific_rain_attenuation_p838(obj, R_rain, f, theta_path, pol);              %(63c)
+            % theta_path is in degrees; specific_rain_attenuation_p838
+            % takes the path inclination in radians
+
+            [gamma_r, ~] = specific_rain_attenuation_p838(obj, R_rain, f, theta_path*pi/180, pol);       %(63c)
 
             if cyl == 1
                 Pout = Pin - 0.001 * gamma_r * L1;    %(63a)
