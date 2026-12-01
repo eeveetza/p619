@@ -1065,15 +1065,21 @@ classdef P619
             % for theta_0 between -1 and 10 degrees (including) the
             % following estimation holds
 
-            if (Ht > 3)
+            if any(Ht > 3)
                 warning ("Earth-based station altitude is higher than 3 km, approximation may not hold");
+            end
+
+            % Outside -1 <= theta_0 <= 10 the denominator of (26) can reach
+            % zero (at about -4.74 and -9.79 deg for Ht = 0)
+            if any(theta_0 < -1 | theta_0 > 10)
+                warning ("Free-space elevation angle outside -1 to 10 degrees, approximation may not hold");
             end
 
             Tfs1 = 1.728   + 0.5411*theta_0  + 0.03723*theta_0.^2;   %(26a)
             Tfs2 = 0.1815  + 0.06272*theta_0 + 0.01380*theta_0.^2;   %(26b)
             Tfs3 = 0.01727 + 0.008288*theta_0;                       %(26c)
 
-            tau_fs = 1.0/(Tfs1 + Tfs2 * Ht + Tfs3 * Ht.^2);           %(26)
+            tau_fs = 1.0./(Tfs1 + Tfs2 .* Ht + Tfs3 .* Ht.^2);        %(26)
 
             theta = theta_0 + tau_fs;                                 %(25)
         end
@@ -1096,9 +1102,16 @@ classdef P619
             T2 = 0.2305  + 0.09428*theta + 0.01096*theta.^2;         %(28b)
             T3 = 0.008583;                                           %(28c)
 
-            tau = 1.0/(T1 + T2 * Ht + T3 * Ht.^2);                    %(28)
+            tau = 1.0./(T1 + T2 .* Ht + T3 .* Ht.^2);                 %(28)
 
             theta_0 = theta - tau;                                    %(27)
+
+            % Equation (28) inverts equation (26), whose stated range is
+            % Ht <= 3 km and -1 <= theta_0 <= 10 deg. Its denominator can
+            % reach zero below that range (about -2.27 deg apparent for Ht = 0)
+            if any(Ht > 3 | theta_0 < -1 | theta_0 > 10)
+                warning ("Result outside Ht <= 3 km and -1 <= theta_0 <= 10 degrees, approximation may not hold");
+            end
         end
 
         %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
