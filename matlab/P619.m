@@ -793,7 +793,7 @@ classdef P619
 
             dn = 600 / (1+ fGHz);   % km 
 
-            Gamma = 1.076/( (2.0058-log10(beta)).^1.012 ) * exp( -(9.51 -4.8*log10(beta) + 0.195*(log10(beta)).^2)*1e-6*dn^1.13 );  %(13b)
+            Gamma = 1.076/( (2.0058-log10(beta)).^1.012 ) * exp( -(9.51 -4.8*log10(beta) + 0.198*(log10(beta)).^2)*1e-6*dn^1.13 );  %(13b)
 
             Ap = 0;
 
