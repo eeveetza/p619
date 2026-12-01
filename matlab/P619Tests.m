@@ -419,6 +419,151 @@ classdef P619Tests < matlab.unittest.TestCase
                 testCase.verifyEqual(Ag, c.exp_Ag, 'AbsTol', absTol, msg);
             end
         end
+
+        function atm_gaseous_attenuation_s2E_off_nadir(testCase)
+            % Test: atm_gaseous_attenuation_s2E_off_nadir
+            % Descending ray (ITU-R P.619-6 Sec C.4): Steps 4-6 must run for
+            % off-nadir paths too, not only for phi_s = -90. The reverse of
+            % an ascending path in atm_gaseous_attenuation_validation must
+            % give (nearly) the same attenuation.
+
+            obj = testCase.ITURP619;
+
+            % Nadir and just off nadir: same as the zenith ascending case
+            Ag_zenith = 0.23565561185908993;
+            Ag = obj.atm_gaseous_attenuation(28, false, 0.0, 35786.0, 90.0, -90.0, 3, 1);
+            testCase.verifyEqual(Ag, Ag_zenith, 'AbsTol', 1e-6, 'Nadir descending ray');
+            Ag = obj.atm_gaseous_attenuation(28, false, 0.0, 35786.0, 90.0, -89.99, 3, 1);
+            testCase.verifyEqual(Ag, Ag_zenith, 'AbsTol', 1e-4, 'Off-nadir descending ray, phi_s = -89.99 deg');
+
+            % 30 deg at the earth station; reverse of the ascending case
+            Ag_up = 0.47081173;
+            Ag = obj.atm_gaseous_attenuation(28, false, 0.0, 35786.0, 30.0, -82.4772, 3, 1);
+            testCase.verifyLessThan(Ag, 1e3, 'Descending ray returned the stop value');
+            testCase.verifyEqual(Ag, Ag_up, 'RelTol', 5e-3, 'Descending ray, phi_e = 30 deg');
+        end
+
+        function atm_gaseous_attenuation_E2s_case2(testCase)
+            % Test: atm_gaseous_attenuation_E2s_case2
+            % Ascending ray with a negative earth-station elevation
+            % (ITU-R P.619-6 Sec C.5 Case 2) must run, give a finite value,
+            % and grow as the ray dips further into denser air.
+
+            obj = testCase.ITURP619;
+            f = 28; He = 3.0; Hs = 100.0; Dphi = 360; atm_type = 1;
+
+            Ag0  = obj.atm_gaseous_attenuation(f, true, He, Hs,  0.0, 0, Dphi, atm_type);
+            Ag05 = obj.atm_gaseous_attenuation(f, true, He, Hs, -0.5, 0, Dphi, atm_type);
+            Ag10 = obj.atm_gaseous_attenuation(f, true, He, Hs, -1.0, 0, Dphi, atm_type);
+
+            testCase.verifyLessThan(Ag10, 1e3, 'Case 2 returned the stop value');
+            testCase.verifyGreaterThan(Ag05, Ag0, 'phi_e = -0.5 deg should exceed phi_e = 0');
+            testCase.verifyGreaterThan(Ag10, Ag05, 'phi_e = -1 deg should exceed phi_e = -0.5 deg');
+        end
+
+        function solve45_satisfies_eq45(testCase)
+            % Test: solve45_satisfies_eq45
+            % Hmin from solve45 must satisfy equation (45) of ITU-R P.619-6:
+            % (Re + Hmin) n(Hmin) = (Re + He) n(He) cos(phi_e)
+
+            obj = testCase.ITURP619;
+            Re = 6371; He = 3.0; atm_type = 1;
+
+            for phi_e = [-0.5, -1.0]
+                Hmin = obj.solve45(He, phi_e, atm_type);
+                [~, ~, ~, nmin] = obj.p835_std_atm_profiles(Hmin, atm_type);
+                [~, ~, ~, ne]   = obj.p835_std_atm_profiles(He, atm_type);
+                testCase.verifyGreaterThan(Hmin, 0);
+                testCase.verifyLessThan(Hmin, He);
+                testCase.verifyEqual((Re + Hmin) * nmin, (Re + He) * ne * cosd(phi_e), 'RelTol', 1e-9, ...
+                    sprintf('Eq (45) for phi_e = %g deg', phi_e));
+            end
+
+            % A ray that would meet the Earth is reported, not passed on
+            testCase.verifyError(@() obj.solve45(0.1, -1.0, atm_type), ?MException);
+        end
+
+        function straight_line_e2s_geometry(testCase)
+            % Test: straight_line_e2s_geometry
+            % ITU-R P.619-6 Attachment A, Eq (21), (23), (24) with the atan2
+            % reading of KI-P619-6-004: theta_0 is the elevation (90 deg
+            % overhead) and psi the bearing east of true North.
+            % Expected values computed independently from Eq (18)-(24).
+
+            obj = testCase.ITURP619;
+
+            % Hs, Ht, phi_s, phi_t, delta, Dts, theta_0, psi
+            cases = [ ...
+                35786, 0,   0,  45,   0, 37920.570060060534, 38.177127096682, 180.000000000000; ...
+                35786, 0,   0,   0,  20, 36235.794165990119, 66.552484483973,  90.000000000000; ...
+                35786, 0,   0,  45, -20, 38221.412136687832, 34.485306860349, 207.236313475171; ...
+                 1000, 0,  10,   0,   0,  1557.843160768778, 34.752345100410,   0.000000000000; ...
+                35786, 0.5, 0, -30,  40, 38228.500832853446, 34.396730924945,  59.210266971168; ...
+            ];
+
+            for k = 1:size(cases, 1)
+                c = cases(k, :);
+                [Dts, theta_0, psi] = obj.straight_line_e2s(c(1), c(2), c(3), c(4), c(5));
+                msg = sprintf('Case %d: Hs=%g, Ht=%g, phi_s=%g, phi_t=%g, delta=%g', k, c(1:5));
+                testCase.verifyEqual(Dts,     c(6), 'AbsTol', 1e-6, [msg ' (Dts)']);
+                testCase.verifyEqual(theta_0, c(7), 'AbsTol', 1e-9, [msg ' (theta_0)']);
+                testCase.verifyEqual(psi,     c(8), 'AbsTol', 1e-9, [msg ' (psi)']);
+            end
+
+            % Satellite straight overhead
+            [~, theta_0, ~] = obj.straight_line_e2s(35786, 0, 0, 0, 0);
+            testCase.verifyEqual(theta_0, 90, 'AbsTol', 1e-9, 'Overhead (theta_0)');
+        end
+
+        function tl_dtb_eq13b(testCase)
+            % Test: tl_dtb_eq13b
+            % ITU-R P.619-6 Sec 2.6, Eq (13)-(13e) with the 0.198 constant of
+            % Eq (13b). theta'' < 0, so A_ds = 0 and L_dtb = Ld + A(p).
+            % Expected value computed independently; with 0.195 it would
+            % be 6.533074968294637.
+
+            obj = testCase.ITURP619;
+            Ldtb = obj.tl_dtb(0.1, 1, 50, 0.5, 10, 20);
+            testCase.verifyEqual(Ldtb, 6.533084748287067, 'AbsTol', 1e-9);
+
+            % p >= beta: L_dtb = Ld
+            Ldtb = obj.tl_dtb(0.1, 50, 50, 0.5, 10, 20);
+            testCase.verifyEqual(Ldtb, 20, 'AbsTol', 1e-12);
+        end
+
+        function tl_p619_single_eq14(testCase)
+            % Test: tl_p619_single_eq14
+            % ITU-R P.619-6 Sec 3.1, Eq (14): Lb includes L_dtb(p1), and
+            % the scintillation time percentage p2 may range over
+            % 0.001% to 99.999% (Attachment D, D.1).
+
+            obj = testCase.ITURP619;
+
+            fGHz = 10; dkm = 100; e2sflag = true; p1 = 50;
+            He = 0; Hs = 100; phi_e = 90; phi_s = 90; Dphi = 2; atm_type = 1;
+            lat_s = 45; lat_e = 45; lon_s = 9; lon_e = 9;   % space station overhead
+            Ga = 20;
+            d = [0, 25, 50]; h = [0, 0, 0];
+
+            calc = @(p2, varargin) obj.tl_p619_single(fGHz, dkm, e2sflag, p1, He, Hs, phi_e, phi_s, Dphi, ...
+                atm_type, lat_s, lat_e, lon_s, lon_e, p2, Ga, d, h, varargin{:});
+
+            % Default Ld = 0 gives L_dtb = 0, and Lb is the sum of Eq (14)
+            L = calc(50);
+            testCase.verifyEqual(L.Ldtb, 0, 'AbsTol', 1e-12);
+            testCase.verifyEqual(L.Lb, L.Lbfs + L.Ax + L.Ag + L.Abs + L.Ast + L.Ldtb, 'AbsTol', 1e-9);
+
+            % p1 = 50% is above beta at 45 deg latitude, so L_dtb = Ld
+            L5 = calc(50, 'Ld', 5);
+            testCase.verifyEqual(L5.Ldtb, 5, 'AbsTol', 1e-12);
+            testCase.verifyEqual(L5.Lb - L.Lb, 5, 'AbsTol', 1e-9);
+
+            % p2 outside the 0.1%-99% range of the Nwet maps is accepted
+            for p2 = [0.001, 0.01, 99.5, 99.999]
+                Lp = calc(p2);
+                testCase.verifyTrue(isreal(Lp.Ast) && isfinite(Lp.Ast), sprintf('Ast for p2 = %g%%', p2));
+            end
+        end
     end
 
     methods (Access = private)
