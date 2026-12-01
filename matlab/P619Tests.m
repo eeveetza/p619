@@ -564,6 +564,134 @@ classdef P619Tests < matlab.unittest.TestCase
                 testCase.verifyTrue(isreal(Lp.Ast) && isfinite(Lp.Ast), sprintf('Ast for p2 = %g%%', p2));
             end
         end
+
+        function atm_gaseous_attenuation_E2s_zenith_skip(testCase)
+            % Test: atm_gaseous_attenuation_E2s_zenith_skip
+            % ITU-R P.619-6 Sec C.5 Case 1 skips Steps 1-3 when phi_e = 90
+            % (KI-P619-6-009), whatever phi_s is, and applies the beamwidth
+            % test otherwise, even when phi_s = 90.
+
+            obj = testCase.ITURP619;
+            Ag_zenith = 0.23565561185908993;
+
+            for phi_s = [-90, 80, 90]
+                Ag = obj.atm_gaseous_attenuation(28, true, 0.0, 35786.0, 90.0, phi_s, 3, 1);
+                testCase.verifyEqual(Ag, Ag_zenith, 'AbsTol', 1e-6, sprintf('phi_e = 90, phi_s = %g', phi_s));
+            end
+
+            % phi_e = 30 arrives at about 82.48 deg at GEO, outside 90 +/- 1.5
+            Ag = obj.atm_gaseous_attenuation(28, true, 0.0, 35786.0, 30.0, 90.0, 3, 1);
+            testCase.verifyEqual(Ag, 1e20, 'phi_e = 30, phi_s = 90 should fail the beamwidth test');
+        end
+
+        function atm_gaseous_attenuation_out_of_reach(testCase)
+            % Test: atm_gaseous_attenuation_out_of_reach
+            % A GEO beam at -10 deg cannot reach the Earth: the argument of
+            % Eq (35) exceeds 1 and the procedure stops with a real value.
+
+            obj = testCase.ITURP619;
+            Ag = obj.atm_gaseous_attenuation(28, false, 0.0, 35786.0, 30.0, -10.0, 3, 1);
+            testCase.verifyTrue(isreal(Ag), 'Ag must be real');
+            testCase.verifyEqual(Ag, 1e20);
+        end
+
+        function faraday_labels(testCase)
+            % Test: faraday_labels
+            % ITU-R P.619-6 Eq (3a), (3b) with the labels corrected by
+            % KI-P619-6-003: cross-polar -20 log sin(theta_F), co-polar
+            % -20 log cos(theta_F). Both Faraday functions must agree.
+
+            obj = testCase.ITURP619;
+            f = 3; Bav = 5e-5;
+            NT = 0.5 * f^2 / (2.36e-14 * Bav);     % gives theta_F = 0.5 rad, Eq (4)
+            thetaF = 2.36e-14 * Bav * NT / f^2;
+
+            [Ax, Ac] = obj.faraday_co_and_cross_polar_attenuation(f, Bav, NT);
+            testCase.verifyEqual(Ax, -20*log10(sin(thetaF)), 'AbsTol', 1e-12, 'Cross-polar');
+            testCase.verifyEqual(Ac, -20*log10(cos(thetaF)), 'AbsTol', 1e-12, 'Co-polar');
+
+            [Ax2, Ac2] = obj.faraday_co_and_cross_polar_attenuation2(f, Bav, NT);
+            testCase.verifyEqual(Ax, Ax2, 'AbsTol', 1e-9, 'Cross-polar, the two functions');
+            testCase.verifyEqual(Ac, Ac2, 'AbsTol', 1e-9, 'Co-polar, the two functions');
+        end
+
+        function tl_p619_single_faraday_10GHz(testCase)
+            % Test: tl_p619_single_faraday_10GHz
+            % Faraday rotation is ignored at or above 10 GHz (ITU-R P.619-6
+            % Sec 2.2, 2.2.2) and used below it.
+
+            obj = testCase.ITURP619;
+            Bav = 5e-5; NT = 1e16;
+            calc = @(fGHz) obj.tl_p619_single(fGHz, 100, true, 50, 0, 100, 90, 90, 2, 1, ...
+                45, 45, 9, 9, 50, 20, [0, 25, 50], [0, 0, 0], 'xpdMode', 'faraday', 'Bav', Bav, 'NT', NT);
+
+            L = calc(10);
+            testCase.verifyEqual(L.Ax, 0, 'At 10 GHz Faraday rotation is ignored');
+
+            f = 5;
+            L = calc(f);
+            thetaF = 2.36e-14 * Bav * NT / f^2;
+            testCase.verifyEqual(L.Ax, -20*log10(sin(thetaF)), 'RelTol', 1e-9, 'At 5 GHz');
+        end
+
+        function attachment_b_range_and_vectors(testCase)
+            % Test: attachment_b_range_and_vectors
+            % fs2apparent and apparent2fs accept vectors, warn outside
+            % -1 <= theta_0 <= 10 deg (ITU-R P.619-6 Attachment B), and are
+            % silent inside it.
+
+            obj = testCase.ITURP619;
+            theta_0 = [-1, 0, 5, 10];
+            Ht = 0.5;
+
+            lastwarn('');
+            theta = obj.fs2apparent(theta_0, Ht);
+            testCase.verifyEmpty(lastwarn, 'fs2apparent warned inside the range');
+            testCase.verifySize(theta, size(theta_0));
+            for k = 1:numel(theta_0)
+                testCase.verifyEqual(theta(k), obj.fs2apparent(theta_0(k), Ht), 'AbsTol', 1e-12);
+            end
+
+            back = obj.apparent2fs(theta, Ht);
+            testCase.verifySize(back, size(theta_0));
+
+            lastwarn('');
+            obj.fs2apparent(-2, Ht);
+            testCase.verifyNotEmpty(lastwarn, 'fs2apparent did not warn for theta_0 = -2');
+
+            lastwarn('');
+            obj.apparent2fs(-2, 0);
+            testCase.verifyNotEmpty(lastwarn, 'apparent2fs did not warn for a result below -1 deg');
+        end
+
+        function test_precipitation_scatter_limits(testCase)
+            % Test: test_precipitation_scatter_limits
+            % ITU-R P.619-6 Attachment F: r1 <= r2, a scatter angle in
+            % (0, 180) deg, a warning outside 10-90 deg, and no scattered
+            % power without rain (Eq (64) gives -Inf, not an error).
+
+            obj = testCase.ITURP619;
+            Pint = -100; f = 20; r1 = 100; r2 = 200; Ptx = 100; G = 10; dtx = 10; drx = 10;
+            [g0, gw] = obj.p676d11_ga(f, 1015, 3, 300);
+            gamma_g = g0 + gw;
+            cyl = 1; theta_path = 10; R_rain = 1; pol = 0;
+
+            calc = @(r1, r2, theta, R) obj.test_precipitation_scatter(Pint, f, r1, r2, Ptx, G, dtx, drx, ...
+                gamma_g, cyl, theta, theta_path, R, pol);
+
+            testCase.verifyError(@() calc(r2, r1, 30, R_rain), ?MException, 'r1 > r2');
+            testCase.verifyError(@() calc(r1, r2, 0, R_rain), ?MException, 'theta = 0');
+
+            lastwarn('');
+            calc(r1, r2, 30, R_rain);
+            testCase.verifyEmpty(lastwarn, 'Warned inside 10-90 deg');
+
+            lastwarn('');
+            calc(r1, r2, 5, R_rain);
+            testCase.verifyNotEmpty(lastwarn, 'No warning for theta = 5 deg');
+
+            testCase.verifyFalse(calc(r1, r2, 30, 0), 'No rain should give no scatter');
+        end
     end
 
     methods (Access = private)
