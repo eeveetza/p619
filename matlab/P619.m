@@ -1221,31 +1221,32 @@ classdef P619
 
                 end
 
-            else % skip Steps 1 to 3 and go to Step 4
+            end
 
-                % Step 4: Calculate the length of the slant path lns within
-                % each layer from equation (34)
+            % Steps 4 to 6 apply to every path that passes Steps 1 to 3,
+            % and to the nadir path, which skips them
 
-                d2 = ( ns ./ n * rs * cosd(phi_s) ).^2;
-                lns = sqrt( rn1.^2 - d2 ) - sqrt( rn.^2  - d2);       %(34)
+            % Step 4: Calculate the length of the slant path lns within
+            % each layer from equation (34)
 
-                Ag = 0;
+            d2 = ( ns ./ n * rs * cosd(phi_s) ).^2;
+            lns = sqrt( rn1.^2 - d2 ) - sqrt( rn.^2  - d2);       %(34)
 
-                for i = 1:N
+            Ag = 0;
 
-                    % Step 5: Calculate the atmospheric specific attenuation
-                    % gamma_n within each layer in terms of the atmospheric
-                    % parameters within the layer from equation (1) of Annex 1
-                    % of Recommendation ITU-R P.676
+            for i = 1:N
 
-                    [gamma_0, gamma_w] = p676d11_ga(obj, f, Pd(i), rho(i), T(i));
+                % Step 5: Calculate the atmospheric specific attenuation
+                % gamma_n within each layer in terms of the atmospheric
+                % parameters within the layer from equation (1) of Annex 1
+                % of Recommendation ITU-R P.676
 
-                    % Step 6: Calculate the total gaseous attenuation along
-                    % the space-Earth slant path from equation (33)
+                [gamma_0, gamma_w] = p676d11_ga(obj, f, Pd(i), rho(i), T(i));
 
-                    Ag = Ag + (gamma_0 + gamma_w) * lns(i);
+                % Step 6: Calculate the total gaseous attenuation along
+                % the space-Earth slant path from equation (33)
 
-                end
+                Ag = Ag + (gamma_0 + gamma_w) * lns(i);
 
             end
 
