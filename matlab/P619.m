@@ -94,9 +94,13 @@ classdef P619
             %
             % 'theta'     deg      float    path elevation angle
             %
-            % 'Ld'        dB       float    Diffraction loss L_d (see tl_dtb). Default []: computed for
-            %                               terrain from the profile d, h (ld_terrain). Give a value to
-            %                               override it, e.g. 0 for no obstruction
+            % 'Ld'        dB       float    Diffraction loss L_d of a specific obstruction (Sec 2.6), e.g.
+            %                               a building edge (p526_knife_edge_loss) or a finite-width
+            %                               screen (p526_finite_width_screen_loss). Used as L_dtb
+            %                               without the ducting adjustment of Eq (13), which is for
+            %                               terrain only (KI-P619-6-024); d and h are then not needed.
+            %                               Default []: L_d computed for terrain from the profile d, h
+            %                               (ld_terrain), with Eq (13); L_dtb = 0 if d, h are empty
             % 'LdMethod'  -        string   Method for the computed L_d: 'slantpath' (ITU-R P.526-16
             %                               Sec 4.6, default) or 'knifeedge' (single knife edge,
             %                               Sec 4.1, nu from P.619-6 Eq (12a))
@@ -247,33 +251,51 @@ classdef P619
                 Ast = tropospheric_scintillation(obj, fGHz, p2, Nwet, theta_0, Ga);
             end
             
-            %% Diffraction/Ducting due to obstruction
+            %% Diffraction/Ducting due to obstruction (Section 2.6)
 
-            % Find radio-refractivity lapse rate dN 
-            % using the digital maps at the Earth station site
+            if ~isempty(opts.Ld)
 
-            DN = get_interp2(obj, 'DN50',lon_e,lat_e);
-            
-            k50 = 157/(157-DN);     % (5) ITU-R P.452
+                % L_d given for a specific obstruction, e.g. a building as a
+                % knife edge or a finite-width screen
+                % (p526_finite_width_screen_loss). The ducting adjustment of
+                % equation (13) is for terrain obstruction only, and ducting
+                % enhancements do not occur when obstructed by clutter
+                % (Sec 2.6, KI-P619-6-024), so L_dtb = L_d.
 
-            ae = 6371*k50;          % (6a) ITU-R P.452
-
-            [d_hoz, th_hoz] = p452_path_profile(obj, d, h, He*1000, ae);
-
-            % Diffraction loss L_d due to terrain, from the profile along
-            % the ray at the apparent elevation (ITU-R P.526-16 Sec 4.6),
-            % unless given as an input
-
-            if isempty(opts.Ld)
-                Ld = ld_terrain(obj, fGHz, He, theta_0, d, h, opts.LdMethod);
-            else
                 Ld = opts.Ld;
+                Ldtb = Ld;
+
+            elseif (isempty(d) || isempty(h))
+
+                % No terrain profile and no L_d: no obstruction (Sec 2.6)
+
+                Ld = 0;
+                Ldtb = 0;
+
+            else
+
+                % Find radio-refractivity lapse rate dN
+                % using the digital maps at the Earth station site
+
+                DN = get_interp2(obj, 'DN50',lon_e,lat_e);
+
+                k50 = 157/(157-DN);     % (5) ITU-R P.452
+
+                ae = 6371*k50;          % (6a) ITU-R P.452
+
+                [d_hoz, th_hoz] = p452_path_profile(obj, d, h, He*1000, ae);
+
+                % Diffraction loss L_d due to terrain, from the profile along
+                % the ray at the apparent elevation (ITU-R P.526-16 Sec 4.6)
+
+                Ld = ld_terrain(obj, fGHz, He, theta_0, d, h, opts.LdMethod);
+
+                % Ducting-enhanced diffraction loss not exceeded for p1% of
+                % the time, equation (13) (Ld = 0 gives Ldtb = 0)
+
+                Ldtb = tl_dtb(obj, fGHz, p1, lat_e, th_hoz, d_hoz, Ld);
+
             end
-
-            % Ducting-enhanced diffraction loss not exceeded for p1% of
-            % the time, equation (13) (Ld = 0 gives Ldtb = 0)
-
-            Ldtb = tl_dtb(obj, fGHz, p1, lat_e, th_hoz, d_hoz, Ld);
 
             % Total basic transmission loss (Equation 14)
 
@@ -925,6 +947,46 @@ classdef P619
             k = nu > -0.78;
 
             J(k) = 6.9 + 20*log10( sqrt((nu(k) - 0.1).^2 + 1) + nu(k) - 0.1 );   % (31)
+        end
+
+        function [Jmin, Jav] = p526_finite_width_screen_loss(obj, nu_top, nu_left, nu_right)
+            %% p526_finite_width_screen_loss Diffraction loss behind a finite-width screen
+            %
+            % Recommendation ITU-R P.526-16, Sec 5.1, Eq (71), (72)
+            % (used by ITU-R P.619-6 Sec 2.6 for L_d of a finite-width screen)
+            %
+            % The screen is three knife edges: its top and its two sides.
+            % Each edge's loss J(nu) is from Eq (31) at that edge's own nu
+            % (KI-P526-16-021), taken as zero for nu <= -0.78 as in
+            % p526_knife_edge_loss (KI-P526-16-033). J_min (Eq (71), amplitude
+            % addition) and J_av (Eq (72), power addition) are alternative
+            % estimates of the minimum and average loss.
+            %
+            % The model is for a receiver in the shadow of the screen. An
+            % edge with nu <= -0.78 means the ray passes clear of that edge,
+            % its j is 1, and J_min or J_av can come out negative; a warning
+            % is given.
+            %
+            % Inputs
+            % Variable    Unit     Type     Description
+            % nu_top      -        float    Diffraction parameter of the top edge, e.g. P.619-6 Eq (12a)
+            % nu_left     -        float    Diffraction parameter of the left edge
+            % nu_right    -        float    Diffraction parameter of the right edge
+            %
+            % Outputs:
+            % Jmin        dB       float    Minimum diffraction loss, Eq (71)
+            % Jav         dB       float    Average diffraction loss, Eq (72)
+
+            nu = [nu_top, nu_left, nu_right];
+
+            if any(nu <= -0.78)
+                warning('P619:screenNotShadowed', 'p526_finite_width_screen_loss: an edge has nu <= -0.78, so the ray is not in the shadow of the whole screen; J_min and J_av may be negative.');
+            end
+
+            j = 10.^(p526_knife_edge_loss(obj, nu) / 20);             % Step 2
+
+            Jmin = -20 * log10( sum(1 ./ j) );                        % (71)
+            Jav  = -10 * log10( sum(1 ./ j.^2) );                     % (72)
         end
 
         function [nu, J] = p526_slant_path_bullington(obj, x, y, lambda)

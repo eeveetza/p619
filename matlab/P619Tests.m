@@ -850,6 +850,55 @@ classdef P619Tests < matlab.unittest.TestCase
             testCase.verifyEqual(L0.Ld, 0);
             testCase.verifyEqual(L.Lb - L0.Lb, L.Ldtb, 'AbsTol', 1e-9);
         end
+
+        function p526_finite_width_screen_eq71_72(testCase)
+            % Test: p526_finite_width_screen_eq71_72
+            % ITU-R P.526-16 Sec 5.1: J_min by amplitude addition, Eq (71),
+            % and J_av by power addition, Eq (72), over the top and two
+            % side edges, each J(nu) from Eq (31) at its own nu.
+            % Expected values computed independently.
+
+            obj = testCase.ITURP619;
+
+            [Jmin, Jav] = obj.p526_finite_width_screen_loss(2.0, 1.0, 1.5);
+            testCase.verifyEqual([Jmin, Jav], [6.788509820768912, 11.311720609340378], 'AbsTol', 1e-9);
+
+            % Three equal edges: J(nu) - 20 log 3 and J(nu) - 10 log 3
+            [Jmin, Jav] = obj.p526_finite_width_screen_loss(1.0, 1.0, 1.0);
+            J1 = obj.p526_knife_edge_loss(1.0);
+            testCase.verifyEqual([Jmin, Jav], [J1 - 20*log10(3), J1 - 10*log10(3)], 'AbsTol', 1e-12);
+            testCase.verifyEqual([Jmin, Jav], [4.383303840566677, 9.1545163877633], 'AbsTol', 1e-9);
+
+            % Ray clear of both sides: warned, and the loss is negative
+            testCase.verifyWarning(@() obj.p526_finite_width_screen_loss(2.0, -1.0, -1.0), 'P619:screenNotShadowed');
+            s = warning('off', 'P619:screenNotShadowed');
+            [Jmin, Jav] = obj.p526_finite_width_screen_loss(2.0, -1.0, -1.0);
+            warning(s);
+            testCase.verifyEqual([Jmin, Jav], [-6.492436934000397, -3.037284708452172], 'AbsTol', 1e-9);
+        end
+
+        function tl_p619_single_given_ld(testCase)
+            % Test: tl_p619_single_given_ld
+            % ITU-R P.619-6 Sec 2.6: an L_d given for a specific obstruction
+            % (building, finite-width screen) is used as L_dtb without the
+            % terrain ducting adjustment of Eq (13) (KI-P619-6-024), and
+            % needs no terrain profile. With neither, L_dtb = 0.
+            % p1 = 1% is below beta = 9.89% at 45 deg latitude, where Eq (13)
+            % would reduce a terrain L_d.
+
+            obj = testCase.ITURP619;
+            calc = @(d, h, varargin) obj.tl_p619_single(10, 100, true, 1, 0, 100, 90, 90, 2, 1, ...
+                45, 45, 9, 9, 50, 20, d, h, varargin{:});
+
+            [Jmin, ~] = obj.p526_finite_width_screen_loss(2.0, 1.0, 1.5);
+            L = calc([], [], 'Ld', Jmin);
+            testCase.verifyEqual(L.Ld, Jmin);
+            testCase.verifyEqual(L.Ldtb, Jmin, 'AbsTol', 1e-12, 'Given L_d is not reduced by Eq (13)');
+
+            L0 = calc([], []);
+            testCase.verifyEqual([L0.Ld, L0.Ldtb], [0, 0], 'No profile and no L_d: no obstruction');
+            testCase.verifyEqual(L.Lb - L0.Lb, Jmin, 'AbsTol', 1e-9);
+        end
     end
 
     methods (Access = private)
