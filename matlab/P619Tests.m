@@ -798,7 +798,9 @@ classdef P619Tests < matlab.unittest.TestCase
             % Test: ld_terrain_methods
             % L_d from a terrain profile, theta_0 = 12 deg (refraction
             % negligible, so theta = theta_0), 10 GHz: the slant-path method
-            % of P.526-16 Sec 4.6 and the Bullington knife edge alone.
+            % of P.526-16 Sec 4.6, and the single knife edge of P.619-6
+            % Sec 2.6 (P.526-16 Sec 4.1 J(nu), nu from Eq (12a) with h
+            % measured vertically above the ray, as in Fig. 9).
 
             obj = testCase.ITURP619;
             d = [0, 0.5, 1.0, 1.5]; h = [0, 0, 250, 0];
@@ -809,8 +811,11 @@ classdef P619Tests < matlab.unittest.TestCase
             [Ld, J, Le] = obj.ld_terrain(10, 0.01, 12, d, h, 'slantpath');
             testCase.verifyEqual([Ld, J, Le], [43.419041284125221, 29.514000880660653, 51.279013182902382], 'AbsTol', 1e-9);
 
+            % Ray at 1 km: 10 m + 1000 tan(12 deg) m + curvature (Eq (59)),
+            % so the 250 m peak is 27.36 m above it and nu = 7.0682.
+            % Expected value computed independently; ivica/dev gives the same.
             Ld = obj.ld_terrain(10, 0.01, 12, d, h, 'knifeedge');
-            testCase.verifyEqual(Ld, 29.514000880660653, 'AbsTol', 1e-9, 'knifeedge');
+            testCase.verifyEqual(Ld, 29.82742548840762, 'AbsTol', 1e-9, 'knifeedge');
 
             % Clear terrain gives no loss
             testCase.verifyEqual(obj.ld_terrain(10, 0.01, 12, d, [0, 0, 0, 0]), 0);

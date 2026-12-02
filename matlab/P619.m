@@ -98,7 +98,8 @@ classdef P619
             %                               terrain from the profile d, h (ld_terrain). Give a value to
             %                               override it, e.g. 0 for no obstruction
             % 'LdMethod'  -        string   Method for the computed L_d: 'slantpath' (ITU-R P.526-16
-            %                               Sec 4.6, default) or 'knifeedge' (Sec 4.6.1 only)
+            %                               Sec 4.6, default) or 'knifeedge' (single knife edge,
+            %                               Sec 4.1, nu from P.619-6 Eq (12a))
             %
             % The terrain profile d (km from the earth-based station) and h
             % (m above sea level) should run along the azimuth towards the
@@ -1145,10 +1146,17 @@ classdef P619
             % to the apparent elevation with equation (25) of Attachment B
             % for theta_0 <= 10 deg (outside -1 to 10 deg it warns); above
             % 10 deg refraction is negligible and theta_0 is used. The
-            % terrain is expressed relative to the traced ray
-            % (slant_path_terrain_profile) and L_d is found by:
-            %   'slantpath'  - P.526-16 Sec 4.6, Eq (69) (default)
-            %   'knifeedge'  - P.526-16 Sec 4.6.1, Bullington knife edge J(nu) only
+            % terrain is taken relative to the traced ray and L_d is found by:
+            %   'slantpath'  - P.526-16 Sec 4.6, Eq (69) (default), with the
+            %                  terrain in the direct-ray frame
+            %                  (slant_path_terrain_profile)
+            %   'knifeedge'  - single knife edge, P.619-6 Sec 2.6: J(nu) of
+            %                  P.526-16 Sec 4.1, Eq (31), with nu from Eq (12a).
+            %                  h is the height of the obstacle above the ray
+            %                  measured vertically (Fig. 9) and d1 its
+            %                  horizontal distance from the earth-based
+            %                  station. The obstacle is the profile point with
+            %                  the largest nu.
             %
             % Inputs
             % Variable    Unit     Type     Description
@@ -1161,7 +1169,8 @@ classdef P619
             %
             % Outputs:
             % Ld          dB       float    Diffraction loss due to terrain
-            % J           dB       float    Bullington knife-edge loss, Sec 4.6.1
+            % J           dB       float    Knife-edge loss: Bullington, Sec 4.6.1 ('slantpath');
+            %                               single knife edge, Sec 4.1 ('knifeedge')
             % Le          dB       float    Effective plane-Earth loss, Sec 4.6.2 (0 for 'knifeedge')
 
             if (nargin < 7 || isempty(method))
@@ -1174,17 +1183,53 @@ classdef P619
                 theta = theta_0;
             end
 
-            [x, y] = slant_path_terrain_profile(obj, He, theta, d, h);
-
             switch lower(method)
                 case 'slantpath'
+                    [x, y] = slant_path_terrain_profile(obj, He, theta, d, h);
                     [Ld, J, Le] = p526_slant_path_diffraction(obj, fGHz, x, y);
                 case 'knifeedge'
-                    [~, J] = p526_slant_path_bullington(obj, x, y, 0.299792458 / fGHz);
+                    d = d(:).';
+                    h = h(:).';
+                    Hr = ray_height(obj, He, theta, d);          % km, NaN beyond the trace
+                    k = d > 0 & ~isnan(Hr);
+                    J = 0;
+                    if any(k)
+                        dh = h(k) - 1000 * Hr(k);                % m, vertical, > 0 above the ray (Fig. 9)
+                        nu = 0.08168 * dh .* sqrt(fGHz ./ d(k)); % (12a)
+                        J = p526_knife_edge_loss(obj, max(nu));  % P.526-16 (31)
+                    end
                     Le = 0;
                     Ld = J;
                 otherwise
                     error('ld_terrain: method must be ''slantpath'' or ''knifeedge''.');
+            end
+        end
+
+        function Hr = ray_height(obj, Ht, theta, d)
+            %% ray_height Height of the ray towards the space station above sea level
+            %
+            % Recommendation ITU-R P.619-6, Attachment E
+            %
+            % For theta <= 5 deg the ray is traced with Eq (51)-(58) and its
+            % height interpolated linearly at d; beyond the end of the trace
+            % (ray above 10 km) the height is NaN. For theta > 5 deg Eq (59)
+            % is evaluated directly.
+            %
+            % Inputs
+            % Variable    Unit     Type     Description
+            % Ht          km       float    Altitude of the earth-based station antenna (above sea level)
+            % theta       deg      float    Apparent elevation angle of the path
+            % d           km       float    Horizontal distances from the earth-based station
+            %
+            % Outputs:
+            % Hr          km       float    Ray height above sea level at d
+
+            d = d(:).';
+            if (theta <= 5)
+                [Dc, Hrt] = beam_clearance(obj, Ht, theta);
+                Hr = interp1(Dc, Hrt, d, 'linear');              % NaN outside the trace
+            else
+                Hr = Ht + d * tand(theta) + d.^2 / (2*6371);     % (59)
             end
         end
 
