@@ -1902,7 +1902,7 @@ classdef P619
         function [T, P, rho] = p835_reference_atmosphere(obj, h)
             %% p835_reference Computes T, P, rho height profiles for mean annual global reference atmosphere
             %
-            % Recommendation ITU-R P.835-7 Annex 1, §1.1
+            % Recommendation ITU-R P.835-7 Annex 1, §1.1 and §1.2
             %
             % Inputs
             % Variable    Unit     Type     Description
@@ -2005,20 +2005,20 @@ classdef P619
 
             % Section 1.2: Water-vapour pressure
 
-            rho0 = obj.rho0;              %(7), 7.5 g/m^3 unless rescaled (Ag(p1), P.619-6 §2.3, §4)
+            rho0 = obj.rho0;              %(6), 7.5 g/m^3 unless rescaled (Ag(p1), P.619-6 §2.3, §4)
             h0 = 2;
 
             rho = rho0 * exp(-h./h0);        %(6)
 
             % Water-vapour density decreases exponentially with altitude up
             % to the altitude where the mixing ratio e(h)/P(h) = 2e-6; above
-            % it the mixing ratio is constant (P.835-6 §1.2). The floor is
+            % it the mixing ratio is constant (P.835-7 §1.2). The floor is
             % applied to rho itself so that the specific attenuation (P.676)
             % and the refractive index (P.453) use the same water vapour.
 
-            e = rho .* T / 216.7;            %(8)
+            e = rho .* T / 216.7;            %(7)
             kk = e < 2e-6 * P;
-            rho(kk) = 2e-6 * P(kk) * 216.7 ./ T(kk);
+            rho(kk) = 2e-6 * P(kk) * 216.7 ./ T(kk);    %(8)
 
         end
 
@@ -2425,7 +2425,7 @@ classdef P619
         function [T, P, rho, n] = p835_std_atm_profiles(obj, h, atm_type)
             %% std_atm_profiles Computes T, P, rho, n profiles for a vector of heights h for std atmospheres
             %
-            % Recommendation ITu-R P.835-7, Annex 1 and 3
+            % Recommendation ITU-R P.835-7, Annex 1 and Annex 2
             % Recommendation ITU-R P.453-14
             % Inputs
             % Variable    Unit     Type     Description
@@ -2517,7 +2517,7 @@ classdef P619
 
             % Vapour pressure
 
-            e = rho .* T / 216.7;          %(8) P.835
+            e = rho .* T / 216.7;          %(7) P.835
 
             % Water-vapour density decreases exponentially with increasing
             % altitude, up to an altitude where the mixing ratio e(h)/P(h)
