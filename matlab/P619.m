@@ -69,7 +69,7 @@ classdef P619
             %                               distance Dts from Attachment A is used
             % e2sflag     -        bool     If true:  Earth-to-space direction, 
             %                               If false: space-to-Earth direction
-            % p1          %        float    percentage of time for which atteunation due to atmospheric gases is not exceeded 
+            % p1          %        float    percentage of time for which attenuation due to atmospheric gases is not exceeded 
             % He	      km	   float    Height of Earth station (above mean sea level)
             % Hs          km       float    Height of space-based station (above mean sea level)
             % phi_e       deg      float    Elevation angle of the main beam of the earth based station antenna.
@@ -191,7 +191,7 @@ classdef P619
             addParameter(iP, 'NT', [], @(x) isempty(x) || isnumeric(x));
             addParameter(iP, 'Tp', [], @(x) assert( isempty(x) || ( isnumeric(x) && (x == 0.001 || x == 0.01 || x == 0.1 || x == 1)) , "The model accepts the following values for Tp: 0.001, 0.01, 0.1, or 1." ) );
             addParameter(iP, 'Ap', [], @(x) isempty(x) || isnumeric(x));
-            addParameter(iP, 'tau', [], @(x) assert( isempty(x) || (isnumeric(x) && (x == 0 || x == 45 || x == 90)), "tau can take take the values 0, 45 or 90." ) );
+            addParameter(iP, 'tau', [], @(x) assert( isempty(x) || (isnumeric(x) && (x == 0 || x == 45 || x == 90)), "tau can take the values 0, 45 or 90." ) );
             addParameter(iP, 'theta', [], @(x) isempty(x) || isnumeric(x));
             addParameter(iP, 'ae', [], @(x) isempty(x) || (isnumeric(x) && isscalar(x)));
             addParameter(iP, 'Ld', [], @(x) isempty(x) || (isnumeric(x) && isscalar(x)));
@@ -484,7 +484,7 @@ classdef P619
             %p676d11_ga Specific attenuation due to dry air and water vapour
             % [g_0, g_w] = p676d11_ga(f, p, rho, T)
             % This function computes the specific attenuation due to dry air and water vapour,
-            % at frequencies up to 1 000 GHz for different values of of pressure, temperature
+            % at frequencies up to 1 000 GHz for different values of pressure, temperature
             % and humidity by means of a summation of the individual resonance lines from
             % oxygen and water vapour according to ITU-R P.676-11
             %
@@ -498,9 +498,9 @@ classdef P619
             % g_o, g_w   -   specific attenuation due to dry air and water vapour
 
 
-            %% spectroscopic data for oxigen
+            %% spectroscopic data for oxygen
             %             f0        a1    a2     a3   a4     a5     a6
-            oxigen = [50.474214, 0.975, 9.651, 6.690, 0.0, 2.566, 6.850;
+            oxygen = [50.474214, 0.975, 9.651, 6.690, 0.0, 2.566, 6.850;
                 50.987745, 2.529, 8.653, 7.170, 0.0, 2.246, 6.800;
                 51.503360, 6.193, 7.709, 7.640, 0.0, 1.947, 6.729;
                 52.021429, 14.320, 6.819, 8.110, 0.0, 1.667, 6.640;
@@ -583,12 +583,12 @@ classdef P619
                 987.926764 134.6 .257 29.85 .68 4.550 .90;
                 1780.000000 17506. .952 196.3 2.00 24.15 5.00];
 
-            a1 = oxigen(:,2);
-            a2 = oxigen(:,3);
-            a3 = oxigen(:,4);
-            a4 = oxigen(:,5);
-            a5 = oxigen(:,6);
-            a6 = oxigen(:,7);
+            a1 = oxygen(:,2);
+            a2 = oxygen(:,3);
+            a3 = oxygen(:,4);
+            a4 = oxygen(:,5);
+            a5 = oxygen(:,6);
+            a6 = oxygen(:,7);
 
             b1 = vapor(:,2);
             b2 = vapor(:,3);
@@ -603,8 +603,8 @@ classdef P619
 
             e = rho * T / 216.7;        % equation (4)
 
-            %% Oxigen computation
-            fi = oxigen(:,1);
+            %% Oxygen computation
+            fi = oxygen(:,1);
 
             Si = a1 .* 1e-7 * p * theta.^3 .*exp(a2 * (1.0 - theta));       % equation (3)
 
@@ -659,7 +659,7 @@ classdef P619
 
         function [Ax, Ac] = co_and_cross_polar_attenuation(obj, xpd)
             %%co_and_cross_polar_attenuation Computes co- and cross-polar
-            % attenutations
+            % attenuations
             %
             % Recommendation ITU-R P.619-6 §2.2.1
             %
@@ -686,7 +686,7 @@ classdef P619
 
         function [Ax, Ac, thetaF] = faraday_co_and_cross_polar_attenuation(obj, f, Bav, NT)
             %%faraday_co_and_cross_polar_attenuation Computes co- and cross-polar
-            % attenutations due to Faraday rotation,
+            % attenuations due to Faraday rotation,
             % can be neglected for frequencies at and above 10 GHz
             %
             % Recommendation ITU-R P.619-6 §2.2.2
@@ -713,7 +713,7 @@ classdef P619
 
         function [Ax, Ac] = faraday_co_and_cross_polar_attenuation2(obj, f, Bav, NT)
             %%faraday_co_and_cross_polar_attenuation Computes co- and cross-polar
-            % attenutations due to Faraday rotation,
+            % attenuations due to Faraday rotation,
             % can be neglected for frequencies at and above 10 GHz
             %
             % Recommendation ITU-R P.531-15 §4.2
@@ -740,7 +740,7 @@ classdef P619
         %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
         function xpd = p618_hydrometeor_xpd(obj, f, p, Ap, tau, theta)
-            %%p618_hydrometeor_xpd Computes the cross-polarizaion discrimination
+            %%p618_hydrometeor_xpd Computes the cross-polarization discrimination
             % from rain statistics. The procedure is valid for frequencies in the
             % range 6 to 55 GHz and path elevation angles below 60 degrees
             %
@@ -755,7 +755,7 @@ classdef P619
             %                               the required percentage of time p (co-polar attenuation)
             % tau         deg      float    Tilt angle of the linearly
             %                               polarized electric field vector with respect to the
-            %                               horizontal 0-90 degs (for circular polarizaion use tau = 45)
+            %                               horizontal 0-90 degs (for circular polarization use tau = 45)
             % theta       deg      float    path elevation angle
             %
             % Outputs:
@@ -851,11 +851,11 @@ classdef P619
             % f1          GHz      float    Frequency (4-30 GHz)
             % tau1        deg      float    Tilt angle of the linearly
             %                               polarized electric field vector with respect to the
-            %                               horizontal 0-90 degs (for circular polarizaion use tau = 45)
+            %                               horizontal 0-90 degs (for circular polarization use tau = 45)
             % f2          GHz      float    Frequency (4-30 GHz)
             % tau2        deg      float    Tilt angle of the linearly
             %                               polarized electric field vector with respect to the
-            %                               horizontal 0-90 degs (for circular polarizaion use tau = 45)
+            %                               horizontal 0-90 degs (for circular polarization use tau = 45)
 
             % Outputs:
             %
@@ -940,7 +940,7 @@ classdef P619
         %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
         function Ldtb = tl_dtb(obj, fGHz, p, phi, th_hoz, d_hoz, Ld )
-            %%tl_dbt Computes diffraction/ducting loss due to specific
+            %%tl_dtb Computes diffraction/ducting loss due to specific
             %%obstruction
             %
             % Recommendation ITU-R P.619-6  Section 2.6
@@ -960,7 +960,7 @@ classdef P619
             %                               Section 4.6 of Rec P.526 for a general slant path terrain obstruction
             % Outputs:
             %
-            % Ldbt        dB       float    Diffraction/Ducting loss due to specific obstruction
+            % Ldtb        dB       float    Diffraction/Ducting loss due to specific obstruction
             
 
             thetas = th_hoz - 0.1*d_hoz;  % mrad (13e)
@@ -1286,14 +1286,14 @@ classdef P619
             %
             % Input parameters:
             % d         -   vector of terrain profile distances from the Earth station [0,dtot] (km)
-            % h         -   vector of terrain profile heigths amsl (m)
+            % h         -   vector of terrain profile heights amsl (m)
             % hts       -   Earth station height elevation amsl (m)
-            % ae        -   median effective Earth's radius (c.f. Eq (6a)Dear )
+            % ae        -   median effective Earth's radius (cf. Eq. (6a))
             %
             % Output parameters:
             %
             % d_hoz        -   Earth station antenna horizon distance (km)
-            % th_hoz       -   Eart station antenna horizon elevation angle (mrad)
+            % th_hoz       -   Earth station antenna horizon elevation angle (mrad)
             
             n = length(d);
         
@@ -1373,7 +1373,7 @@ classdef P619
               
                 otherwise
 
-                    error('Error in function call. Uknown map: %s.\n',mapstr);
+                    error('Error in function call. Unknown map: %s.\n',mapstr);
             end
 
             latitudeIndex  = floor(latitudeOffset / spacing)  + 1;
@@ -1399,7 +1399,7 @@ classdef P619
         %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
         function [Dts, theta_0, psi] = straight_line_e2s(obj, Hs, Ht, phi_s, phi_t, delta)
-            %%straight_line_e2s Computes geometry of straigth-line Earth-space path
+            %%straight_line_e2s Computes geometry of straight-line Earth-space path
             %
             % Recommendation ITU-R P.619-6 Attachment A to Annex 1
             %
@@ -1437,7 +1437,7 @@ classdef P619
             Z1 = Rs*sind(phi_s);                                     %(19c)
 
             % Step 3: Rotate the Cartesian axes around the Y axis such that
-            % the Z axis passess through the earth-based station, and then
+            % the Z axis passes through the earth-based station, and then
             % move the origin, without rotation, such that the origin coincides
             % with the earth-based station
 
@@ -1484,7 +1484,7 @@ classdef P619
 
             % Equation (23) gives the elevation angle of the ray at the
             % earth-based station which would exist in the absence of
-            % tropospheric refraction, sometime referred to as the
+            % tropospheric refraction, sometimes referred to as the
             % free-space elevation angle. The apparent elevation angle
             % theta can be estimated from theta_0 using equation (25) in
             % Attachment B
@@ -1902,7 +1902,7 @@ classdef P619
         function [T, P, rho] = p835_reference_atmosphere(obj, h)
             %% p835_reference Computes T, P, rho height profiles for mean annual global reference atmosphere
             %
-            % Recommendation ITU-R P.835-7 Annex 1, §1.1
+            % Recommendation ITU-R P.835-7 Annex 1, §1.1 and §1.2
             %
             % Inputs
             % Variable    Unit     Type     Description
@@ -1932,7 +1932,7 @@ classdef P619
 
             % first height regime
 
-            % Convert geometic height to geopotential height (1a)
+            % Convert geometric height to geopotential height (1a)
 
             hp = 6356.766 .* h(kk) ./ (6356.766 + h(kk));
 
@@ -2005,20 +2005,20 @@ classdef P619
 
             % Section 1.2: Water-vapour pressure
 
-            rho0 = obj.rho0;              %(7), 7.5 g/m^3 unless rescaled (Ag(p1), P.619-6 §2.3, §4)
+            rho0 = obj.rho0;              %(6), 7.5 g/m^3 unless rescaled (Ag(p1), P.619-6 §2.3, §4)
             h0 = 2;
 
             rho = rho0 * exp(-h./h0);        %(6)
 
             % Water-vapour density decreases exponentially with altitude up
             % to the altitude where the mixing ratio e(h)/P(h) = 2e-6; above
-            % it the mixing ratio is constant (P.835-6 §1.2). The floor is
+            % it the mixing ratio is constant (P.835-7 §1.2). The floor is
             % applied to rho itself so that the specific attenuation (P.676)
             % and the refractive index (P.453) use the same water vapour.
 
-            e = rho .* T / 216.7;            %(8)
+            e = rho .* T / 216.7;            %(7)
             kk = e < 2e-6 * P;
-            rho(kk) = 2e-6 * P(kk) * 216.7 ./ T(kk);
+            rho(kk) = 2e-6 * P(kk) * 216.7 ./ T(kk);    %(8)
 
         end
 
@@ -2250,19 +2250,19 @@ classdef P619
             P(kk) = P72*exp(-0.155*(h(kk)-72));
 
 
-            kk = ( 0  <= h & h <= 15);
+            kk = ( 0  <= h & h <= 10);
 
             rho(kk) = 3.4742*exp(-0.2697*h(kk) - 0.03604*h(kk).^2 + 0.0004489*h(kk).^3);
 
-            kk = (h > 15 & h<=100);
+            kk = (h > 10 & h<=100);
             rho(kk) = 0;
 
 
         end
 
 
-        function [T, P, rho] = p835_high_altitude_summer_reference(obj, h)
-            %% p835_highg_altitude_summer_reference Computes T, P, rho height profiles for summer high-latitude reference atmosphere
+        function [T, P, rho] = p835_high_latitude_summer_reference(obj, h)
+            %% p835_high_latitude_summer_reference Computes T, P, rho height profiles for summer high-latitude reference atmosphere
             % High-latitudes (60 deg N)
             %
             % Recommendation ITU-R P.835-7 Annex 2 §1.3.1
@@ -2317,16 +2317,16 @@ classdef P619
 
             kk = (0 <= h & h <= 10);
 
-            P(kk) = 1018.0278 - 113.2494 * h(kk) + 3.9408 * h(kk).^2;
+            P(kk) = 1008.0278 - 113.2494 * h(kk) + 3.9408 * h(kk).^2;
 
             kk = (h > 10 & h <= 72);
 
-            P10 = 1018.0278 - 113.2494 * 10 + 3.9408 * 100;
+            P10 = 1008.0278 - 113.2494 * 10 + 3.9408 * 100;
             P(kk) = P10*exp(-0.140*(h(kk)-10));
 
             kk = (h > 72 & h <= 100);
 
-            P10 = 1018.0278 - 113.2494 * 10 + 3.9408 * 100;
+            P10 = 1008.0278 - 113.2494 * 10 + 3.9408 * 100;
             P72 = P10*exp(-0.140*(72-10));
             P(kk) = P72*exp(-0.165*(h(kk)-72));
 
@@ -2343,8 +2343,8 @@ classdef P619
 
         end
 
-        function [T, P, rho] = p835_high_altitude_winter_reference(obj, h)
-            %% p835_high_altitude_winter_reference Computes T, P, rho height profiles for winter high-latitude reference atmosphere
+        function [T, P, rho] = p835_high_latitude_winter_reference(obj, h)
+            %% p835_high_latitude_winter_reference Computes T, P, rho height profiles for winter high-latitude reference atmosphere
             % High-latitudes (60 deg N)
             %
             % Recommendation ITU-R P.835-7 Annex 2 §1.3.2
@@ -2404,11 +2404,11 @@ classdef P619
             P(kk) = P72*exp(-0.150*(h(kk)-72));
 
 
-            kk = ( 0  <= h & h <= 15);
+            kk = ( 0  <= h & h <= 10);
 
             rho(kk) = 1.2319*exp(0.07481*h(kk) - 0.0981*h(kk).^2 + 0.00281*h(kk).^3);
 
-            kk = (h > 15 & h <= 100);
+            kk = (h > 10 & h <= 100);
             rho(kk) = 0;
 
 
@@ -2425,7 +2425,7 @@ classdef P619
         function [T, P, rho, n] = p835_std_atm_profiles(obj, h, atm_type)
             %% std_atm_profiles Computes T, P, rho, n profiles for a vector of heights h for std atmospheres
             %
-            % Recommendation ITu-R P.835-7, Annex 1 and 3
+            % Recommendation ITU-R P.835-7, Annex 1 and Annex 2
             % Recommendation ITU-R P.453-14
             % Inputs
             % Variable    Unit     Type     Description
@@ -2441,7 +2441,7 @@ classdef P619
             % T           K        float    Temperature profile
             % P           hPa      float    Pressure profile
             % rho         g/m^3    float    water-vapour density profile
-            % n           -        float    Athmospheric radio refractivindex profile
+            % n           -        float    Atmospheric radio refractive index profile
 
             if (atm_type == 1)
 
@@ -2461,11 +2461,11 @@ classdef P619
 
             elseif (atm_type == 41)
 
-                [T, P, rho] = p835_high_altitude_summer_reference(obj, h);
+                [T, P, rho] = p835_high_latitude_summer_reference(obj, h);
 
             elseif (atm_type == 42)
 
-                [T, P, rho] = p835_high_altitude_winter_reference(obj, h);
+                [T, P, rho] = p835_high_latitude_winter_reference(obj, h);
 
             else
 
@@ -2499,7 +2499,7 @@ classdef P619
             % h           km       float    Vector of geometric heights
             %
             % Outputs:
-            % n           -        float    Athmospheric radio refractive index
+            % n           -        float    Atmospheric radio refractive index
 
             % P.835, Section 1.2: Water-vapour pressure
 
@@ -2517,11 +2517,11 @@ classdef P619
 
             % Vapour pressure
 
-            e = rho .* T / 216.7;          %(8) P.835
+            e = rho .* T / 216.7;          %(7) P.835
 
-            % Water-vapour density decreases exponantially with increasing
-            % altitude, up to an altitude where the mixing ration e(h)/P(h)
-            % = 2e-6. Above this altitude, the mixing ration is assumed to
+            % Water-vapour density decreases exponentially with increasing
+            % altitude, up to an altitude where the mixing ratio e(h)/P(h)
+            % = 2e-6. Above this altitude, the mixing ratio is assumed to
             % be constant
 
             kk = find(e < 2e-6*P);
@@ -2538,7 +2538,7 @@ classdef P619
 
 
         %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-        %  Recommendation ITU-R P.453-14: Formula for wet term of refractivy      %
+        %  Recommendation ITU-R P.453-14: Formula for wet term of refractivity      %
         %  Annex 1, equations (4) and (8-9)                                         %
         %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
@@ -2555,7 +2555,7 @@ classdef P619
 
             %
             % Outputs:
-            % Nwet           -        float    Athmospheric radio refractive index
+            % Nwet           -        float    Atmospheric radio refractive index
 
             % Recommendation ITU-R P.453-14 Annex 1, equations (4) and (8-9) 
 
@@ -2711,7 +2711,7 @@ classdef P619
             %
             % Outputs:
             % Ast         dB       float    Tropospheric scintillation not exceeded for p percent time
-            %                               Negative values for p < 50 indicate an enhancement in singal level
+            %                               Negative values for p < 50 indicate an enhancement in signal level
             % sigma       dB       float    Scintillation intensity (P.618-12 §2.4.1 Step 7);
             %                               0 if x >= 7, NaN if theta < 5 deg
 
@@ -3108,7 +3108,7 @@ classdef P619
         function Nw = get_interp2_Nwet_Annual_time_location(obj, p, phie, phin)
             %% get_interp2_Nwet_Annual_time_location Interpolates the value from NWET_Annual at a given phie,phin,p
             %
-            %     Recommenation iTU-R P.453-14, Section 2.2
+            %     Recommendation ITU-R P.453-14, Section 2.2
             %
             %     Input parameters:
             %     p       -   Average year percentage (%) within the range 0.1% to 99%
@@ -3156,7 +3156,7 @@ classdef P619
 
                 % d) determine the wet term of the surface refractivity
                 % Nwet at the desired probability p interpolating Nwetabove
-                % and Nwebelow vs pabove and pbelow to p on a linear Nwet
+                % and Nwetbelow vs pabove and pbelow to p on a linear Nwet
                 % vs log(p) scale
                 % (linear interpolation in log(p): the result does not
                 % depend on the base of the logarithm)
