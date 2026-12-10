@@ -253,9 +253,15 @@ classdef P619
                     if isempty(opts.Bav) || isempty(opts.NT)
                         error('Bav and NT must be provided for Mode ''faraday''.');
                     end
-                    % TODO: This functions gives back complex values when
-                    % cos/sin of thetaF is negative.
-                    [Ax, ~] = faraday_co_and_cross_polar_attenuation2(obj, fGHz, opts.Bav, opts.NT);
+                    % Faraday rotation can be ignored at or above 10 GHz
+                    % (Sections 2.2 and 2.2.2)
+                    if (fGHz >= 10)
+                        Ax = 0;
+                    else
+                        % TODO: This functions gives back complex values when
+                        % cos/sin of thetaF is negative.
+                        [Ax, ~] = faraday_co_and_cross_polar_attenuation2(obj, fGHz, opts.Bav, opts.NT);
+                    end
 
                 case 'hydro'
                     if any(cellfun(@isempty, {opts.Tp, opts.Ap, opts.tau, opts.theta}))
