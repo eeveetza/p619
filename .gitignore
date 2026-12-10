@@ -40,3 +40,9 @@
 
 # Ignore all files starting with DigitalMaps_ in the private folder
 /matlab/private/DigitalMaps_*
+
+# Output of the approval tests in P619Tests.m
+/matlab/testdata/*_current.csv
+
+# Python caches of the validation reference
+__pycache__/
