@@ -1980,7 +1980,9 @@ classdef P619
 
             % Second height regime
 
-            ll = (h > 86 & h <= 91);
+            % At exactly 86 km the temperature of the second regime is
+            % used (the two regimes differ by 0.08 K there).
+            ll = (h >= 86 & h <= 91);
 
             T(ll)  = 186.8673;                           %(4a)
 
