@@ -2961,6 +2961,22 @@ classdef P619
             %     v1    09OCT26     Ivica Stevanovic, OFCOM         (60b) with 2*r1/sin(theta) (suspected typo
             %                                                       in P.619-6); theta_path converted to
             %                                                       radians for P.838; intermediate outputs
+            %
+            % The test should not be used if the horizontal extent of the
+            % common volume exceeds 6600*R_rain^-0.08 m (ITU-R P.619-6
+            % Attachment F). That extent depends on the orientation of the
+            % beams, which is not an input here, so the caller must check it.
+
+            % Validity checks, ITU-R P.619-6 Attachment F
+            if (r1 > r2)
+                error('test_precipitation_scatter: r1 must not exceed r2 (r1 <= r2).');
+            end
+            if (theta <= 0 || theta >= 180)
+                error('test_precipitation_scatter: the scatter angle theta must be between 0 and 180 degrees.');
+            end
+            if (theta < 10 || theta > 90)
+                warning('test_precipitation_scatter: the test is considered reliable only for 10 <= theta <= 90 degrees.');
+            end
 
             % Step 1: Calculate the cylinder lengths
             L1 = 2 * r2 / sind(theta);    % (60a)
