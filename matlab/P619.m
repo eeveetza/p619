@@ -1285,7 +1285,10 @@ classdef P619
             end
 
             % 4.6.3 Blending
-            kb = max((Le - 26) / 70, 0);        % (70)
+            % Eq (70) has no upper limit, so k_b would exceed 1 for
+            % Le > 96 dB (KI-P526-16-018); k_b is capped at 1 here, which
+            % does not arise within the 50 dB range the Rec states.
+            kb = min(max((Le - 26) / 70, 0), 1);   % (70)
             Leb = kb * J + (1 - kb) * Le;       % (69)
 
             out.J = J; out.Le = Le; out.alpha1_e = a1e; out.h_e = he; out.kb = kb;
