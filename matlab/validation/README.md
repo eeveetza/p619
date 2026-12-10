@@ -216,6 +216,9 @@ Every file has an `id` column (1-based) and a `source` column; `17_end_to_end_eq
     value at the earth-based station, whatever p2. As uses the free-space elevation θ0 (≥ 5° in all
     rows), Ga = 30 or 45 dBi, p2 = 0.01 … 99.99 %; the other terms are as in file 17 (MAGRA,
     p1 = 50 %, Axp = 3 dB, no terrain). One scenario gives the longitudes in [0, 360).
+    Below 10 GHz eq. (14) takes ionospheric scintillation (P.531), which is not implemented:
+    As = 0 and Nwet is not evaluated (NaN) for the 6.425 GHz scenario (alastairUK cc71c6b).
+    One scenario is at exactly 10 GHz, where the tropospheric term is used (KI-P619-6-012).
 
 ## Not covered (yet)
 
