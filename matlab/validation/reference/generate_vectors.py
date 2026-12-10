@@ -62,8 +62,8 @@ for f, bav, nt in [(0.1, 50e-6, 1e16), (0.4, 50e-6, 1e17), (1.0, 50e-6, 1e17), (
     th = R.faraday_rotation(f, bav, nt)
     if not 0.0 < th < np.pi / 2:
         continue
-    axf, acf = R.faraday_attenuation_literal(th)
-    rows.append((f, bav, nt, th, axf, acf, 'eqs. (3a), (3b), (4) as printed'))
+    axf, acf = R.faraday_attenuation(th)
+    rows.append((f, bav, nt, th, axf, acf, 'eqs. (3a), (3b) with labels swapped, (4)'))
 write('03_faraday.csv', ['id', 'f_GHz', 'Bav_T', 'NT_el_per_m2', 'thetaF_rad', 'AxF_dB', 'AcF_dB', 'source'], rows)
 
 # 04 Beam spreading, P.834 §5 (P.619-6 §2.4.2) -------------------------------

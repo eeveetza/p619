@@ -52,9 +52,11 @@ def faraday_rotation(f_ghz, bav_t, nt_m2):
     return 2.36e-14 * bav_t * nt_m2 / f_ghz ** 2
 
 
-def faraday_attenuation_literal(theta_f):
-    """Eqs. (3a), (3b) as printed in P.619-6 (see README: possibly swapped)."""
-    return -20.0 * np.log10(np.cos(theta_f)), -20.0 * np.log10(np.sin(theta_f))
+def faraday_attenuation(theta_f):
+    """Eqs. (3a), (3b) with the printed labels swapped (KI-P619-6-003, alastairUK
+    9885bc3): cross-polar Ax = -20 log sin(thetaF), co-polar Ac = -20 log cos(thetaF),
+    consistent with XPD = -20 log tan(thetaF) and eqs. (2a), (2b)."""
+    return -20.0 * np.log10(np.sin(theta_f)), -20.0 * np.log10(np.cos(theta_f))
 
 
 def hydrometeor_depol_attenuation(xpd_db):
