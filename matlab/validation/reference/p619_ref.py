@@ -507,7 +507,7 @@ def slant_path_p526(f, s_km, n_m):
         a1e = np.max(np.arctan2(ne, s))
         x = np.pi * a1e * he / lam
         Le = -40.0 * np.log10(np.sqrt(x + 1.0) - np.sqrt(x))   # (68)
-    kb = max((Le - 26.0) / 70.0, 0.0)                   # (70)
+    kb = min(max((Le - 26.0) / 70.0, 0.0), 1.0)         # (70), capped at 1 (KI-P526-16-018)
     res.update(J=J, Le=Le, kb=kb, Leb=kb * J + (1.0 - kb) * Le)  # (69)
     return res
 
