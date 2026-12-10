@@ -1603,7 +1603,18 @@ classdef P619
                 % incident elevation angle phi_ce, in degrees, at the earth
                 % station antenna as given in equation (35)
 
-                phi_ce = acosd(min(1, (rs*ns)/(re*ne)*cosd(phi_s)));     %(35)
+                % An argument above 1 means the ray from the space station
+                % cannot reach the earth station height: stop. Values
+                % within rounding of 1 are clamped (phi_ce = 0).
+
+                arg = (rs*ns)/(re*ne)*cosd(phi_s);
+
+                if (arg > 1 + 1e-9)
+                    Ag = 1e20;
+                    return
+                end
+
+                phi_ce = acosd(min(arg, 1));                             %(35)
 
                 % Step 2: Determine if the calculated elevation angle phi_ce is
                 % within the beamwidth of the earth station antenna. If yes,
@@ -1695,7 +1706,18 @@ classdef P619
                     % incident elevation angle phi_cs, in degrees, at the space
                     % station antenna as given in equation (41)
 
-                    phi_cs = acosd(min(1, (re*ne)/(rs*ns)*cosd(phi_e)));     %(41)
+                    % An argument above 1 means the ray cannot reach the
+                    % space station height: stop. Values within rounding
+                    % of 1 are clamped (phi_cs = 0).
+
+                    arg = (re*ne)/(rs*ns)*cosd(phi_e);
+
+                    if (arg > 1 + 1e-9)
+                        Ag = 1e20;
+                        return
+                    end
+
+                    phi_cs = acosd(min(arg, 1));                         %(41)
 
                     % Step 2: Determine if the calculated elevation angle phi_cs is
                     % within the beamwidth of the space station antenna. If yes,
