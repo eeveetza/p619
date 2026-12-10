@@ -22,7 +22,7 @@ import p619_ref as R
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, '..', 'vectors')
 XLSX = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
-    HERE, '..', '..', 'matlab', 'validation_examples', 'CG-3M3J-13-ValEx-Rev8.1.1.xlsx')
+    HERE, '..', '..', 'validation_examples', 'CG-3M3J-13-ValEx-Rev8.1.1.xlsx')
 
 os.makedirs(OUT, exist_ok=True)
 
