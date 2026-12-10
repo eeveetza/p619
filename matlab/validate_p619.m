@@ -215,15 +215,28 @@ for i = 1:n
     e2s = strcmp(txt.direction{i}, 'E2s');
     % antennas pointing along the path ([] beams), MAGRA (atm_type 1),
     % p1 = p2 = 50 %, Ga = 40 dBi (only used by scintillation, As ~ 0 at 50 %)
-    L = p.tl_p619_single(r.f_GHz(i), [], e2s, 50, r.He_km(i), r.Hs_km(i), [], [], 360, 1, ...
-        r.lat_s_deg(i), r.lat_e_deg(i), r.lon_s_deg(i), r.lon_e_deg(i), r.p2_pct(i), 40);
+    % Without the P.453 Nwet maps, scintillation cannot be evaluated: As is
+    % then reported as not provided, and Lb is checked without it (As ~ 0
+    % at p2 = 50 %).
+    hasNwet = true;
+    try
+        L = p.tl_p619_single(r.f_GHz(i), [], e2s, 50, r.He_km(i), r.Hs_km(i), [], [], 360, 1, ...
+            r.lat_s_deg(i), r.lat_e_deg(i), r.lon_s_deg(i), r.lon_e_deg(i), r.p2_pct(i), 40);
+    catch
+        hasNwet = false;
+        L = p.tl_p619_single(r.f_GHz(i), [], e2s, 50, r.He_km(i), r.Hs_km(i), [], [], 360, 1, ...
+            r.lat_s_deg(i), r.lat_e_deg(i), r.lon_s_deg(i), r.lon_e_deg(i), r.p2_pct(i), 40, ...
+            [], [], 'scintillation', false);
+    end
     out.Dts_km(i) = L.dkm;
     out.theta0_deg(i) = L.theta_0;
     out.theta_deg(i) = L.theta;
     out.Lbfs_dB(i) = L.Lbfs;
     out.Ag_dB(i) = L.Ag;
     out.Abs_dB(i) = L.Abs;
-    out.As_dB(i) = L.Ast;
+    if hasNwet
+        out.As_dB(i) = L.Ast;
+    end
     out.Ldtb_dB(i) = 0;                          % no terrain profile given
     % P619.m has no default Axp (xpdMode 'none' gives Ax = 0); the vectors
     % use the §2.2 default Axp = 3 dB, so it is added here.
