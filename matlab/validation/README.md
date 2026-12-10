@@ -228,7 +228,7 @@ Every file has an `id` column (1-based) and a `source` column; `17_end_to_end_eq
 
 ## Status of P619.m (branch `dev`)
 
-All 2791 values pass (with the P.836-6 maps; without them 162 values are not provided). (θF and σ, 96 values, are returned as additional optional outputs of `faraday_co_and_cross_polar_attenuation` and `tropospheric_scintillation` since this revision.)
+All 2833 values pass (with the P.836-6 and P.453-14 maps; without them 631 values are not provided). (θF and σ, 96 values, are returned as additional optional outputs of `faraday_co_and_cross_polar_attenuation` and `tropospheric_scintillation` since this revision.)
 
 Earlier failures and their fixes in `P619.m`:
 
