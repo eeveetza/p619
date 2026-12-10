@@ -107,7 +107,7 @@ L = p.tl_p619_single(..., p2, Ga, d, h, Name, Value);
 | `h` | vector double | m | `[]` | Terrain heights above sea level at `d` |
 | `'xpdMode'` | string | | `'none'` | Depolarization (§ 2.2): `'none'` (A<sub>xp</sub> = 0), `'xpd'`, `'faraday'` or `'hydro'` |
 | `'XPDValue'` | scalar double | dB | | Cross-polarization discrimination for `'xpd'` |
-| `'Bav'`, `'NT'` | scalar double | T, el/m² | | Earth magnetic field and total electron content for `'faraday'` |
+| `'Bav'`, `'NT'` | scalar double | T, el/m² | | Earth magnetic field and total electron content for `'faraday'` (A<sub>xp</sub> = 0 at or above 10 GHz, where Faraday rotation can be ignored) |
 | `'Tp'`, `'Ap'`, `'tau'`, `'theta'` | scalar double | %, dB, deg, deg | | Inputs of the ITU-R P.618 hydrometeor XPD for `'hydro'` |
 | `'ae'` | scalar double | km | DN50 map | Median effective Earth radius for the horizon parameters of § 2.6 |
 | `'Ld'` | scalar double | dB | `[]` | Diffraction loss of a specific obstruction (e.g. from `finite_width_screen_loss`); if given, L<sub>dtb</sub> = L<sub>d</sub> |
