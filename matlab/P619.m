@@ -1675,9 +1675,11 @@ classdef P619
                 rs = Hs + Reff;
                 [r, n, ns, ne] = layer_radii_and_indices(obj, h, n, Hs, Reff);
 
-                % Only if not a nadir path compute Steps 1-3
+                % Steps 1-3 are skipped for a zenith path from the earth
+                % station, phi_e = 90 (C.5 says "nadir", but the condition
+                % given there is on phi_e; KI-P619-6-009)
 
-                if (abs(phi_s) ~= 90)
+                if (phi_e ~= 90)
 
                     % Step 1: Use Snell's law in polar coordinates to calculate the
                     % incident elevation angle phi_cs, in degrees, at the space
