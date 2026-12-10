@@ -1,6 +1,21 @@
 classdef P619Tests < matlab.unittest.TestCase
     % P619Tests
     % Unit/regression tests for P619.
+    %
+    % From alastairUK/p619 (add_tests_correct_issues), adapted to the
+    % function names of this implementation:
+    %   atm_gaseous_attenuation        -> P619Tests.gaseousAttenuation (Attachment C
+    %                                     set up as in tl_p619_single)
+    %   ld_terrain                     -> terrain_obstruction_loss ('slant', 'knife-edge')
+    %   p526_slant_path_diffraction    -> slant_path_terrain_loss (distances in km)
+    %   p526_knife_edge_loss           -> knife_edge_loss
+    %   p526_finite_width_screen_loss  -> finite_width_screen_loss
+    %   'LdMethod'                     -> 'terrainMethod'
+    % tl_p619_single is given 'ae' where a terrain profile is passed, so the
+    % DN50 map of Rec. ITU-R P.452 is not needed. Tests that use Nwet need
+    % the P.453-14 maps (see initiate_digital_maps.m).
+    %
+    % Run with: results = runtests('P619Tests')
     properties
         ITURP619
     end
@@ -415,7 +430,7 @@ classdef P619Tests < matlab.unittest.TestCase
 
             for k = 1:numel(cases)
                 c = cases(k);
-                Ag  = testCase.ITURP619.atm_gaseous_attenuation(c.fGHz, c.e2sflag, c.He, c.Hs, c.phi_e, c.phi_s, c.Dphi, c.atm_type);
+                Ag  = P619Tests.gaseousAttenuation(testCase.ITURP619, c.fGHz, c.e2sflag, c.He, c.Hs, c.phi_e, c.phi_s, c.Dphi, c.atm_type);
                 msg = sprintf('Case %d: fGHz=%.6g, e2sflag=%d, He=%.6g km, Hs=%.6g km, phi_e=%.6g deg, phi_s=%.6g deg, Dphi=%.6g deg, atm_type=%d', ...
                     k, c.fGHz, c.e2sflag, c.He, c.Hs, c.phi_e, c.phi_s, c.Dphi, c.atm_type);
                 testCase.verifyEqual(Ag, c.exp_Ag, 'AbsTol', absTol, msg);
@@ -433,14 +448,14 @@ classdef P619Tests < matlab.unittest.TestCase
 
             % Nadir and just off nadir: same as the zenith ascending case
             Ag_zenith = 0.23565561185908993;
-            Ag = obj.atm_gaseous_attenuation(28, false, 0.0, 35786.0, 90.0, -90.0, 3, 1);
+            Ag = P619Tests.gaseousAttenuation(obj, 28, false, 0.0, 35786.0, 90.0, -90.0, 3, 1);
             testCase.verifyEqual(Ag, Ag_zenith, 'AbsTol', 1e-6, 'Nadir descending ray');
-            Ag = obj.atm_gaseous_attenuation(28, false, 0.0, 35786.0, 90.0, -89.99, 3, 1);
+            Ag = P619Tests.gaseousAttenuation(obj, 28, false, 0.0, 35786.0, 90.0, -89.99, 3, 1);
             testCase.verifyEqual(Ag, Ag_zenith, 'AbsTol', 1e-4, 'Off-nadir descending ray, phi_s = -89.99 deg');
 
             % 30 deg at the earth station; reverse of the ascending case
             Ag_up = 0.47081173;
-            Ag = obj.atm_gaseous_attenuation(28, false, 0.0, 35786.0, 30.0, -82.4772, 3, 1);
+            Ag = P619Tests.gaseousAttenuation(obj, 28, false, 0.0, 35786.0, 30.0, -82.4772, 3, 1);
             testCase.verifyLessThan(Ag, 1e3, 'Descending ray returned the stop value');
             testCase.verifyEqual(Ag, Ag_up, 'RelTol', 5e-3, 'Descending ray, phi_e = 30 deg');
         end
@@ -454,9 +469,9 @@ classdef P619Tests < matlab.unittest.TestCase
             obj = testCase.ITURP619;
             f = 28; He = 3.0; Hs = 100.0; Dphi = 360; atm_type = 1;
 
-            Ag0  = obj.atm_gaseous_attenuation(f, true, He, Hs,  0.0, 0, Dphi, atm_type);
-            Ag05 = obj.atm_gaseous_attenuation(f, true, He, Hs, -0.5, 0, Dphi, atm_type);
-            Ag10 = obj.atm_gaseous_attenuation(f, true, He, Hs, -1.0, 0, Dphi, atm_type);
+            Ag0  = P619Tests.gaseousAttenuation(obj, f, true, He, Hs,  0.0, 0, Dphi, atm_type);
+            Ag05 = P619Tests.gaseousAttenuation(obj, f, true, He, Hs, -0.5, 0, Dphi, atm_type);
+            Ag10 = P619Tests.gaseousAttenuation(obj, f, true, He, Hs, -1.0, 0, Dphi, atm_type);
 
             testCase.verifyLessThan(Ag10, 1e3, 'Case 2 returned the stop value');
             testCase.verifyGreaterThan(Ag05, Ag0, 'phi_e = -0.5 deg should exceed phi_e = 0');
@@ -481,8 +496,16 @@ classdef P619Tests < matlab.unittest.TestCase
                     sprintf('Eq (45) for phi_e = %g deg', phi_e));
             end
 
-            % A ray that would meet the Earth is reported, not passed on
-            testCase.verifyError(@() obj.solve45(0.1, -1.0, atm_type), ?MException);
+            % A ray that would meet the Earth: alastairUK proposed that
+            % solve45 stops with an error. Here solve45 returns the negative
+            % Hmin, and Attachment C reports that no path exists with the
+            % same stop value (1e20) as its other stop conditions.
+            Hmin = obj.solve45(0.1, -1.0, atm_type);
+            testCase.verifyLessThan(Hmin, 0);
+            s = warning('off', 'all');
+            Ag = P619Tests.gaseousAttenuation(obj, 28, true, 0.1, 100, -1.0, 0, 360, atm_type);
+            warning(s);
+            testCase.verifyEqual(Ag, 1e20);
         end
 
         function straight_line_e2s_geometry(testCase)
@@ -548,7 +571,7 @@ classdef P619Tests < matlab.unittest.TestCase
             d = [0, 25, 50]; h = [0, 0, 0];
 
             calc = @(p2, varargin) obj.tl_p619_single(fGHz, dkm, e2sflag, p1, He, Hs, phi_e, phi_s, Dphi, ...
-                atm_type, lat_s, lat_e, lon_s, lon_e, p2, Ga, d, h, varargin{:});
+                atm_type, lat_s, lat_e, lon_s, lon_e, p2, Ga, d, h, 'ae', 8500, varargin{:});
 
             % Default Ld = 0 gives L_dtb = 0, and Lb is the sum of Eq (14)
             L = calc(50);
@@ -577,12 +600,12 @@ classdef P619Tests < matlab.unittest.TestCase
             Ag_zenith = 0.23565561185908993;
 
             for phi_s = [-90, 80, 90]
-                Ag = obj.atm_gaseous_attenuation(28, true, 0.0, 35786.0, 90.0, phi_s, 3, 1);
+                Ag = P619Tests.gaseousAttenuation(obj, 28, true, 0.0, 35786.0, 90.0, phi_s, 3, 1);
                 testCase.verifyEqual(Ag, Ag_zenith, 'AbsTol', 1e-6, sprintf('phi_e = 90, phi_s = %g', phi_s));
             end
 
             % phi_e = 30 arrives at about 82.48 deg at GEO, outside 90 +/- 1.5
-            Ag = obj.atm_gaseous_attenuation(28, true, 0.0, 35786.0, 30.0, 90.0, 3, 1);
+            Ag = P619Tests.gaseousAttenuation(obj, 28, true, 0.0, 35786.0, 30.0, 90.0, 3, 1);
             testCase.verifyEqual(Ag, 1e20, 'phi_e = 30, phi_s = 90 should fail the beamwidth test');
         end
 
@@ -592,7 +615,7 @@ classdef P619Tests < matlab.unittest.TestCase
             % Eq (35) exceeds 1 and the procedure stops with a real value.
 
             obj = testCase.ITURP619;
-            Ag = obj.atm_gaseous_attenuation(28, false, 0.0, 35786.0, 30.0, -10.0, 3, 1);
+            Ag = P619Tests.gaseousAttenuation(obj, 28, false, 0.0, 35786.0, 30.0, -10.0, 3, 1);
             testCase.verifyTrue(isreal(Ag), 'Ag must be real');
             testCase.verifyEqual(Ag, 1e20);
         end
@@ -625,7 +648,7 @@ classdef P619Tests < matlab.unittest.TestCase
             obj = testCase.ITURP619;
             Bav = 5e-5; NT = 1e16;
             calc = @(fGHz) obj.tl_p619_single(fGHz, 100, true, 50, 0, 100, 90, 90, 2, 1, ...
-                45, 45, 9, 9, 50, 20, [0, 25, 50], [0, 0, 0], 'xpdMode', 'faraday', 'Bav', Bav, 'NT', NT);
+                45, 45, 9, 9, 50, 20, [0, 25, 50], [0, 0, 0], 'ae', 8500, 'xpdMode', 'faraday', 'Bav', Bav, 'NT', NT);
 
             L = calc(10);
             testCase.verifyEqual(L.Ax, 0, 'At 10 GHz Faraday rotation is ignored');
@@ -646,7 +669,7 @@ classdef P619Tests < matlab.unittest.TestCase
             obj = testCase.ITURP619;
             p2 = 1;   % short-term percentage, where A_s is not zero
             calc = @(fGHz) obj.tl_p619_single(fGHz, 100, true, 50, 0, 100, 90, 90, 2, 1, ...
-                45, 45, 9, 9, p2, 20, [0, 25, 50], [0, 0, 0]);
+                45, 45, 9, 9, p2, 20, [0, 25, 50], [0, 0, 0], 'ae', 8500);
 
             for f = [3, 5, 9.99]
                 lastwarn('');
@@ -730,7 +753,7 @@ classdef P619Tests < matlab.unittest.TestCase
             obj = testCase.ITURP619;
             nu  = [-2, -0.78, -0.7, 0, 1, 2.4];
             expected = [0, 0, 0.536124386675988, 6.032852208563606, 13.925728934959924, 20.539266129732031];
-            testCase.verifyEqual(obj.p526_knife_edge_loss(nu), expected, 'AbsTol', 1e-12);
+            testCase.verifyEqual(obj.knife_edge_loss(nu), expected, 'AbsTol', 1e-12);
         end
 
         function p526_slant_path_method(testCase)
@@ -742,7 +765,6 @@ classdef P619Tests < matlab.unittest.TestCase
 
             obj = testCase.ITURP619;
             f = 10;
-            lambda = 0.299792458 / f;
 
             % name, x, y, Leb, J, Le, nu
             cases = { ...
@@ -754,20 +776,17 @@ classdef P619Tests < matlab.unittest.TestCase
 
             for k = 1:size(cases, 1)
                 [name, x, y] = cases{k, 1:3};
-                [Leb, J, Le, nu] = obj.p526_slant_path_diffraction(f, x, y);
-                testCase.verifyEqual(Leb, cases{k, 4}, 'AbsTol', 1e-9, [name ' (Leb)']);
-                testCase.verifyEqual(J,   cases{k, 5}, 'AbsTol', 1e-9, [name ' (J)']);
-                testCase.verifyEqual(Le,  cases{k, 6}, 'AbsTol', 1e-9, [name ' (Le)']);
-                testCase.verifyEqual(nu,  cases{k, 7}, 'AbsTol', 1e-9, [name ' (nu)']);
-
-                [nuB, JB] = obj.p526_slant_path_bullington(x, y, lambda);
-                testCase.verifyEqual([nuB, JB], [cases{k, 7}, cases{k, 5}], 'AbsTol', 1e-9, [name ' (Bullington alone)']);
+                [Leb, o] = obj.slant_path_terrain_loss(f, x/1000, y);    % distances in km
+                testCase.verifyEqual(Leb,  cases{k, 4}, 'AbsTol', 1e-9, [name ' (Leb)']);
+                testCase.verifyEqual(o.J,  cases{k, 5}, 'AbsTol', 1e-9, [name ' (J)']);
+                testCase.verifyEqual(o.Le, cases{k, 6}, 'AbsTol', 1e-9, [name ' (Le)']);
+                testCase.verifyEqual(o.nu, cases{k, 7}, 'AbsTol', 1e-9, [name ' (nu)']);
             end
 
             % No terrain at all
-            [Leb, J, Le, nu] = obj.p526_slant_path_diffraction(f, [], []);
-            testCase.verifyEqual([Leb, J, Le], [0, 0, 0]);
-            testCase.verifyEqual(nu, -Inf);
+            [Leb, o] = obj.slant_path_terrain_loss(f, [], []);
+            testCase.verifyEqual([Leb, o.J, o.Le], [0, 0, 0]);
+            testCase.verifyEqual(o.nu, -Inf);
         end
 
         function slant_path_terrain_profile_frames(testCase)
@@ -805,26 +824,26 @@ classdef P619Tests < matlab.unittest.TestCase
             obj = testCase.ITURP619;
             d = [0, 0.5, 1.0, 1.5]; h = [0, 0, 250, 0];
 
-            Ld = obj.ld_terrain(10, 0.01, 12, d, h);
-            testCase.verifyEqual(Ld, 43.419041284125221, 'AbsTol', 1e-9, 'slantpath (default)');
+            Ld = obj.terrain_obstruction_loss(10, 0.01, 12, d, h);
+            testCase.verifyEqual(Ld, 43.419041284125221, 'AbsTol', 1e-9, 'slant (default)');
 
-            [Ld, J, Le] = obj.ld_terrain(10, 0.01, 12, d, h, 'slantpath');
-            testCase.verifyEqual([Ld, J, Le], [43.419041284125221, 29.514000880660653, 51.279013182902382], 'AbsTol', 1e-9);
+            [Ld, o] = obj.terrain_obstruction_loss(10, 0.01, 12, d, h, 'slant');
+            testCase.verifyEqual([Ld, o.J, o.Le], [43.419041284125221, 29.514000880660653, 51.279013182902382], 'AbsTol', 1e-9);
 
             % Ray at 1 km: 10 m + 1000 tan(12 deg) m + curvature (Eq (59)),
             % so the 250 m peak is 27.36 m above it and nu = 7.0682.
             % Expected value computed independently; ivica/dev gives the same.
-            Ld = obj.ld_terrain(10, 0.01, 12, d, h, 'knifeedge');
-            testCase.verifyEqual(Ld, 29.82742548840762, 'AbsTol', 1e-9, 'knifeedge');
+            Ld = obj.terrain_obstruction_loss(10, 0.01, 12, d, h, 'knife-edge');
+            testCase.verifyEqual(Ld, 29.82742548840762, 'AbsTol', 1e-9, 'knife-edge');
 
             % Clear terrain gives no loss
-            testCase.verifyEqual(obj.ld_terrain(10, 0.01, 12, d, [0, 0, 0, 0]), 0);
+            testCase.verifyEqual(obj.terrain_obstruction_loss(10, 0.01, 12, d, [0, 0, 0, 0]), 0);
         end
 
         function tl_p619_single_computed_ld(testCase)
             % Test: tl_p619_single_computed_ld
             % tl_p619_single computes L_d from the profile unless 'Ld' is
-            % given, using the method chosen by 'LdMethod'. A GEO
+            % given, using the method chosen by 'terrainMethod'. A GEO
             % satellite on the same meridian seen from 45N is at about
             % 38 deg, so a 1000 m ridge 1 km away obstructs the ray.
 
@@ -833,18 +852,20 @@ classdef P619Tests < matlab.unittest.TestCase
             d = [0, 0.5, 1.0, 1.5]; h = [0, 0, 1000, 0];
 
             calc = @(varargin) obj.tl_p619_single(fGHz, 38000, true, 50, He, 35786, 38.18, 0, 360, 1, ...
-                0, lat_e, lon_e, lon_e, 50, 40, d, h, varargin{:});
+                0, lat_e, lon_e, lon_e, 50, 40, d, h, 'ae', 8500, varargin{:});
 
             [~, theta_0, ~] = obj.straight_line_e2s(35786, He, 0, lat_e, 0);
+            % theta_0 is about 38 deg: refraction is negligible (above 10 deg
+            % the apparent elevation is theta_0)
 
             L = calc();
             testCase.verifyGreaterThan(L.Ld, 0, 'The ridge should obstruct the ray');
-            testCase.verifyEqual(L.Ld, obj.ld_terrain(fGHz, He, theta_0, d, h, 'slantpath'), 'AbsTol', 1e-12);
+            testCase.verifyEqual(L.Ld, obj.terrain_obstruction_loss(fGHz, He, theta_0, d, h, 'slant'), 'AbsTol', 1e-12);
             % p1 = 50% is above beta at 45 deg latitude, so L_dtb = L_d (Eq (13))
             testCase.verifyEqual(L.Ldtb, L.Ld, 'AbsTol', 1e-12);
 
-            Lk = calc('LdMethod', 'knifeedge');
-            testCase.verifyEqual(Lk.Ld, obj.ld_terrain(fGHz, He, theta_0, d, h, 'knifeedge'), 'AbsTol', 1e-12);
+            Lk = calc('terrainMethod', 'knife-edge');
+            testCase.verifyEqual(Lk.Ld, obj.terrain_obstruction_loss(fGHz, He, theta_0, d, h, 'knife-edge'), 'AbsTol', 1e-12);
 
             L0 = calc('Ld', 0);
             testCase.verifyEqual(L0.Ld, 0);
@@ -860,19 +881,19 @@ classdef P619Tests < matlab.unittest.TestCase
 
             obj = testCase.ITURP619;
 
-            [Jmin, Jav] = obj.p526_finite_width_screen_loss(2.0, 1.0, 1.5);
+            [Jmin, Jav] = obj.finite_width_screen_loss(2.0, 1.0, 1.5);
             testCase.verifyEqual([Jmin, Jav], [6.788509820768912, 11.311720609340378], 'AbsTol', 1e-9);
 
             % Three equal edges: J(nu) - 20 log 3 and J(nu) - 10 log 3
-            [Jmin, Jav] = obj.p526_finite_width_screen_loss(1.0, 1.0, 1.0);
-            J1 = obj.p526_knife_edge_loss(1.0);
+            [Jmin, Jav] = obj.finite_width_screen_loss(1.0, 1.0, 1.0);
+            J1 = obj.knife_edge_loss(1.0);
             testCase.verifyEqual([Jmin, Jav], [J1 - 20*log10(3), J1 - 10*log10(3)], 'AbsTol', 1e-12);
             testCase.verifyEqual([Jmin, Jav], [4.383303840566677, 9.1545163877633], 'AbsTol', 1e-9);
 
             % Ray clear of both sides: warned, and the loss is negative
-            testCase.verifyWarning(@() obj.p526_finite_width_screen_loss(2.0, -1.0, -1.0), 'P619:screenNotShadowed');
+            testCase.verifyWarning(@() obj.finite_width_screen_loss(2.0, -1.0, -1.0), 'P619:screenNotShadowed');
             s = warning('off', 'P619:screenNotShadowed');
-            [Jmin, Jav] = obj.p526_finite_width_screen_loss(2.0, -1.0, -1.0);
+            [Jmin, Jav] = obj.finite_width_screen_loss(2.0, -1.0, -1.0);
             warning(s);
             testCase.verifyEqual([Jmin, Jav], [-6.492436934000397, -3.037284708452172], 'AbsTol', 1e-9);
         end
@@ -890,7 +911,7 @@ classdef P619Tests < matlab.unittest.TestCase
             calc = @(d, h, varargin) obj.tl_p619_single(10, 100, true, 1, 0, 100, 90, 90, 2, 1, ...
                 45, 45, 9, 9, 50, 20, d, h, varargin{:});
 
-            [Jmin, ~] = obj.p526_finite_width_screen_loss(2.0, 1.0, 1.5);
+            [Jmin, ~] = obj.finite_width_screen_loss(2.0, 1.0, 1.5);
             L = calc([], [], 'Ld', Jmin);
             testCase.verifyEqual(L.Ld, Jmin);
             testCase.verifyEqual(L.Ldtb, Jmin, 'AbsTol', 1e-12, 'Given L_d is not reduced by Eq (13)');
@@ -931,6 +952,22 @@ classdef P619Tests < matlab.unittest.TestCase
     end
 
     methods (Static, Access = private)
+        function Ag = gaseousAttenuation(obj, f, e2sflag, He, Hs, phi_e, phi_s, Dphi, atm_type)
+            % gaseousAttenuation
+            % Attachment C as tl_p619_single sets it up: layers of
+            % Rec. ITU-R P.676 eq. (16) from He up to min(Hs, 100 km),
+            % profiles at the layer mid-points. Stands in for
+            % atm_gaseous_attenuation of the alastairUK implementation.
+            hl = obj.p676_slant_path_geometry16(He, min(Hs, 100));
+            hmid = 0.5 * (hl(1:end-1) + hl(2:end));
+            [T, P, rho, n] = obj.p835_std_atm_profiles(hmid, atm_type);
+            if e2sflag
+                Ag = obj.atm_attenuation_E2s(f, He, Hs, phi_e, phi_s, Dphi, hl, rho, T, P, n, true, atm_type);
+            else
+                Ag = obj.atm_attenuation_s2E(f, He, Hs, phi_e, phi_s, Dphi, hl, rho, T, P, n, true);
+            end
+        end
+
         function p = dataFile(name)
             % dataFile
             % Build an absolute path to a CSV under ./testdata next to this file.
