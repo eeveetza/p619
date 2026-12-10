@@ -44,6 +44,10 @@
 %     v7    10OCT26     Ivica Stevanovic, OFCOM         Nwet: median (50 %) value from the P.453-14 maps
 %                                                       (was: value for p2), cached maps (p453_nwet_maps),
 %                                                       any longitude range, 'Nwet' option and output
+%     v8    10DEC26     Ivica Stevanovic, OFCOM         Merged alastairUK/add_tests_correct_issues:
+%                                                       14 corrections ported (see README, Contributions),
+%                                                       slant_path_terrain_profile, beam_spreading_loss_834_9;
+%                                                       eq. (43) for the ascending ray
 
 classdef P619
 

@@ -26,6 +26,7 @@ The implementation covers the basic transmission loss for single-entry interfere
   - [Methods by section](#methods-by-section)
   - [Implementation notes](#implementation-notes)
   - [Validation](#validation)
+  - [Contributions](#contributions)
   - [Status and limitations](#status-and-limitations)
   - [Software versions](#software-versions)
   - [References](#references)
@@ -36,6 +37,8 @@ The implementation covers the basic transmission loss for single-entry interfere
 |---|---|
 | `matlab/P619.m` | MATLAB class with methods implementing Recommendation ITU-R P.619-6 |
 | `matlab/validate_p619.m` | Runs the validation vectors in `validation/vectors` against `P619.m` |
+| `matlab/P619Tests.m` | Unit and regression tests (MATLAB unit test framework), contributed by alastairUK and James Parker |
+| `matlab/testdata/` | Expected values and approved data used by `P619Tests.m` |
 | `matlab/test_p619.m` | Development tests and plots reproducing figures of the Recommendation |
 | `matlab/initiate_digital_maps.m` | Converts ITU-R digital maps into MATLAB functions (see below) |
 | `matlab/private/` | Map functions/files generated from the ITU-R digital maps (P.453 N<sub>wet</sub> maps are included) and helper functions |
@@ -277,7 +280,37 @@ cd matlab
 results = validate_p619();
 ```
 
-All 2791 values in the 29 vector files pass (with the P.836-6 maps processed; without them, the 162 values that need the maps are reported as not provided). To validate another implementation, only the adapter functions (`run_*`) at the end of `validate_p619.m` need to be rewritten. See [validation/README.md](validation/README.md) for details.
+All 2833 values in the 29 vector files pass with the P.836-6 and P.453-14 maps processed; without them, the 631 values that need the maps are reported as not provided. To validate another implementation, only the adapter functions (`run_*`) at the end of `validate_p619.m` need to be rewritten. See [validation/README.md](validation/README.md) for details.
+
+In addition, `P619Tests.m` holds the unit and regression tests of the alastairUK fork (see below), with their data in `matlab/testdata/`:
+
+```matlab
+cd matlab
+results = runtests('P619Tests');
+```
+
+## Contributions
+
+The branch [alastairUK/p619 add_tests_correct_issues](https://github.com/alastairUK/p619/tree/add_tests_correct_issues) (alastairUK, James Parker) proposed corrections and added `P619Tests.m`. It was merged into `dev` with its full history. Of its 39 corrections, 24 were already in `dev`; the others were ported as separate commits, each named `Port alastairUK <commit>: …` and crediting the authors (`git log --grep="Port alastairUK"`):
+
+| alastairUK commit | Correction |
+|---|---|
+| a165a3b | XPD Step 5: σ for any time percentage (ranges) |
+| 4552166 | P.835: temperature of the second regime at exactly 86 km |
+| cef1a3b | C.5 Case 1: Steps 1–3 skipped when φ<sub>e</sub> = 90° |
+| 9885bc3 | Faraday: labels of eqs. (3a), (3b) swapped |
+| 3b5ac38 | Faraday rotation ignored at or above 10 GHz |
+| bc6e4c0 | Eqs. (35), (41): stop when the arccos argument exceeds 1 |
+| 68cf187 | Attachment B: warnings outside −1…10°, vector angles |
+| 5520da5 | Attachment F: validity checks |
+| 1057fd5 | Eq. (64) without cancellation |
+| cc71c6b | A<sub>s</sub> = 0 below 10 GHz (ionospheric scintillation not implemented) |
+| 22cc631 | `beam_spreading_loss_834_9` (P.834-9, −10 log B) |
+| 79f2096 | Terrain in the direct-ray frame (`slant_path_terrain_profile`) |
+| 2af43d3 | Slant-path blending factor k<sub>b</sub> capped at 1 |
+| 714f803 | Warning when a finite-width screen edge is not shadowed |
+
+One proposal is kept differently: for a ray that would meet the Earth (H<sub>min</sub> < 0), `solve45` returns the negative value and Attachment C returns the stop value 10<sup>20</sup>, as for its other stop conditions, instead of raising an error.
 
 ## Status and limitations
 
