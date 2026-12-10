@@ -64,7 +64,7 @@ Recommendation text is ambiguous, the choice made is listed under *Conventions*.
 |---|---|---|
 | `01_free_space.csv` | §2.1 eq. (1) | f, d → Lbfs |
 | `02_depolarisation.csv` | §2.2.1, §2.2.3 eqs. (2a), (2b), (6) | XPD → Ax, Ac, Axq |
-| `03_faraday.csv` | §2.2.2 eqs. (3a), (3b), (4) | f, Bav, NT → θF, AxF, AcF |
+| `03_faraday.csv` | §2.2.2 eqs. (3a), (3b) (labels swapped), (4) | f, Bav, NT → θF, AxF, AcF |
 | `04_beam_spreading.csv` | §2.4.2 (P.834 §5) | θ0, h → Abs |
 | `05_geometry_attA.csv` | Att. A eqs. (18)–(24) | Hs, Ht, φs, φt, δ → Dts, θ0, ψ |
 | `06_attB_fs_to_apparent.csv` | Att. B eqs. (25)–(26) | Ht, θ0 → θ |
@@ -121,9 +121,10 @@ Every file has an `id` column (1-based) and a `source` column; `17_end_to_end_eq
   (Case 2 if θ < 0); s2E rows give the same Ag by reciprocity. Axp = 3 dB (§2.2 default),
   p2 = 50 % (As ≈ 0, tolerance 10⁻³ dB to absorb the Nwet-dependent residual), no terrain
   (Ldtb = 0). File 29 checks As with Nwet from the P.453 maps.
-* **Faraday.** θF from eq. (4); AxF, AcF from eqs. (3a), (3b) *as printed*. Note that (3a) gives
-  AxF = 0 for θF = 0 while (2a) with XPD = −20 log tan θF gives Ax → ∞ – the two are only
-  consistent if (3a) and (3b) are swapped. Test cases keep 0 < θF < π/2.
+* **Faraday.** θF from eq. (4); AxF, AcF from eqs. (3a), (3b) with the printed labels swapped
+  (KI-P619-6-003, ported from alastairUK 9885bc3): AxF = −20 log sin θF, AcF = −20 log cos θF.
+  As printed, (3a) gives AxF = 0 for θF = 0 while (2a) with XPD = −20 log tan θF gives Ax → ∞;
+  the two are only consistent with the labels swapped. Test cases keep 0 < θF < π/2.
 
 * **Attachment F – suspected typo in eq. (60b).** P.619-6 prints
   L2 = max(L1·cos θ, 2·r1·**sin** θ). The vectors use **2·r1/sin θ**: it is the length of cylinder 2

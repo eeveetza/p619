@@ -706,8 +706,12 @@ classdef P619
             thetaF = 2.36e-14 * Bav * NT ./ (f.^2);    % rad          % (4)
             % TODO: cos(thetaF) and sin(thetaF) can be negative. In that
             % case Ax and Ac are not defined. This is a problem
-            Ax = -20*log10(cos(thetaF));                              % (3a)
-            Ac = -20*log10(sin(thetaF));                              % (3a)
+            % The printed labels of (3a) and (3b) are swapped
+            % (KI-P619-6-003): the cross-polar attenuation uses sin and the
+            % co-polar attenuation uses cos, consistent with XPD = -20 log tan
+            % and equations (2a), (2b) in faraday_co_and_cross_polar_attenuation2
+            Ax = -20*log10(sin(thetaF));                              % (3b) as corrected
+            Ac = -20*log10(cos(thetaF));                              % (3a) as corrected
 
         end
 
