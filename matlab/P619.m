@@ -1217,18 +1217,86 @@ classdef P619
                 case 'slant'
 
                     % P.526-16 §4.6 measures distances along the direct ray and
-                    % heights perpendicular to it: convert from horizontal
-                    % distance and vertical height relative to the ray, using
-                    % the path elevation theta
-                    n = hob * cosd(theta);                          % m
-                    s = d(k) / cosd(theta) + hob/1000 * sind(theta); % km
+                    % heights perpendicular to it (slant_path_terrain_profile,
+                    % ported from alastairUK 79f2096; it rotates the straight
+                    % ray exactly above 5 deg, which also covers 90 deg)
+                    [x, y] = slant_path_terrain_profile(obj, Ht, theta, d, h);
+                    if isempty(x)
+                        return
+                    end
 
-                    [Ld, o] = slant_path_terrain_loss(obj, f, s, n);
+                    [Ld, o] = slant_path_terrain_loss(obj, f, x/1000, y);
                     out.nu_max = o.nu; out.d_max = o.d1; out.h_max = o.h;
                     out.J = o.J; out.Le = o.Le; out.kb = o.kb;
                     [~, out.R1] = fresnel_parameters(obj, 0, o.d1, f);
             end
 
+        end
+
+        function [x, y] = slant_path_terrain_profile(obj, Ht, theta, d, h)
+            %% slant_path_terrain_profile Terrain relative to the ray towards the space station
+            %
+            % Recommendation ITU-R P.619-6, Sec 2.6 and Attachment E
+            % (ported from alastairUK 79f2096)
+            %
+            % Traces the ray from the earth-based station at the apparent
+            % elevation theta (Attachment E, Eq (51)-(58); Eq (59) above 5
+            % degrees, where refraction is ignored) and expresses each
+            % terrain point relative to it: y is its height perpendicular to
+            % the ray and x its distance along the ray. This gives the
+            % "direct ray" frame used by ITU-R P.526-16 Sec 4.6.
+            %
+            % For theta <= 5 deg, y = (h - Hr) cos(theta) and
+            % x = d / cos(theta) + y tan(theta), with Hr the traced ray
+            % height interpolated at d; points beyond the end of the trace
+            % (ray above 10 km) cannot obstruct and are dropped. For
+            % theta > 5 deg the straight ray is rotated exactly, which also
+            % covers 90 deg. Only points with x > 0 are returned; the first
+            % profile point (the earth-based station itself) is not used.
+            %
+            % Inputs
+            % Variable    Unit     Type     Description
+            % Ht          km       float    Altitude of the earth-based station antenna (above sea level)
+            % theta       deg      float    Apparent elevation angle of the path at the earth-based station
+            % d           km       float    Terrain profile distances from the earth-based station, along
+            %                               the azimuth towards the space station (Attachment A, Step 8)
+            % h           m        float    Terrain profile heights above sea level
+            %
+            % Outputs:
+            % x           m        float    Distance of each terrain point along the ray
+            % y           m        float    Height of each terrain point perpendicular to the ray
+
+            Re = 6371;
+
+            d = d(:).';
+            h = h(:).' / 1000;       % km
+
+            k = d > 0;
+            d = d(k);
+            h = h(k);
+
+            if (theta <= 5)
+                [Dc, Hr] = beam_clearance(obj, Ht, theta);
+                k = d <= Dc(end);
+                d = d(k);
+                h = h(k);
+                Hr_d = interp1(Dc, Hr, d, 'linear');
+                y = (h - Hr_d) * cosd(theta);                    % km
+                x = d / cosd(theta) + y * tand(theta);           % km
+            else
+                % Straight ray, Eq (59): height of terrain above the plane
+                % tangent at the station, then rotated by theta
+                dz = h - Ht - d.^2 / (2*Re);                     % km
+                y = dz * cosd(theta) - d * sind(theta);          % km
+                x = d * cosd(theta) + dz * sind(theta);          % km
+            end
+
+            x = 1000 * x;
+            y = 1000 * y;
+
+            k = x > 0;
+            x = x(k);
+            y = y(k);
         end
 
         function [Leb, out] = slant_path_terrain_loss(obj, f, s, n)
@@ -1255,6 +1323,14 @@ classdef P619
             lambda = 0.299792458 / f;           % m
             s = 1000 * s(:);                    % m
             n = n(:);
+
+            if isempty(s)
+                % no terrain in front of the ray: no diffraction loss
+                out = struct('nu', -Inf, 'h', NaN, 'd1', NaN, 'J', 0, 'Le', 0, 'alpha1_e', NaN, ...
+                             'h_e', NaN, 'kb', 0);
+                Leb = 0;
+                return
+            end
 
             % 4.6.1 Bullington construction with the upper end at great
             % distance (rays to the space station parallel to the direct ray)
