@@ -532,6 +532,7 @@ write('28_nwet_p453.csv', ['id', 'lat_deg', 'lon_deg', 'p_pct', 'Nwet', 'source'
 # the free-space elevation theta0 (>= 5 deg) and Nwet (p = 50 %) at the earth-based station.
 scen29 = [  # name, f, He, Hs, lat_s, lon_s, lat_e, lon_e
     ('Bern-GSO0E', 20.0, 0.55, 35786.0, 0.0, 0.0, 46.95, 7.44),
+    ('Bern-GSO0E-10GHz', 10.0, 0.55, 35786.0, 0.0, 0.0, 46.95, 7.44),
     ('London-GSO64E', 6.425, 0.02, 35786.0, 0.0, 64.0, 51.5072, -0.1276),
     ('Tromso-GSO20W', 20.0, 0.1, 35786.0, 0.0, -20.0, 69.65, 18.96),
     ('Rio-GSO100W', 14.25, 0.0, 35786.0, 0.0, -100.0, -22.9, -43.23),
@@ -547,10 +548,13 @@ for name, f, he, hs, la_s, lo_s, la_e, lo_e in scen29:
     assert th0 >= 5.0
     ag = R.ag_ascending(f, he, hs, th)
     abs_ = R.beam_spreading_loss(th0, he) if (th0 <= 10.0 and he <= 5.0) else 0.0
-    nwet = R.nwet_p453(maps453, la_e, lo_e, 50.0)
+    # Below 10 GHz eq. (14) takes ionospheric scintillation, which is not part of these
+    # vectors: As = 0 and Nwet is not evaluated (alastairUK cc71c6b). From 10 GHz the
+    # tropospheric term is used.
+    nwet = R.nwet_p453(maps453, la_e, lo_e, 50.0) if f >= 10.0 else float('nan')
     for ga in (30.0, 45.0):
         for p2 in (0.01, 1.0, 10.0, 50.0, 90.0, 99.0, 99.99):
-            ast = R.scintillation_ast(f, p2, th0, nwet, ga)
+            ast = R.scintillation_ast(f, p2, th0, nwet, ga) if f >= 10.0 else 0.0
             rows.append((name, f, he, hs, la_s, lo_s, la_e, lo_e, p2, ga, 3.0, th0, nwet, ast,
                          R.lbfs(f, d) + 3.0 + ag + abs_ + ast))
 with open(os.path.join(OUT, '29_end_to_end_scint.csv'), 'w', newline='') as fh:

@@ -11,7 +11,12 @@
 %     where correlations of temporal variability and location variability
 %     may be influential.
 %
-%     Ionospheric scintillation from Rec. ITU-R P.531 is not implemented
+%     Ionospheric scintillation from Rec. ITU-R P.531 is not implemented:
+%     the software for P.531 is Fortran under a licence that restricts
+%     redistribution and limits use to scientific purposes (see ITU-R
+%     contribution 3M/295). In equation (14) A_s is therefore 0 below
+%     10 GHz, where the Recommendation uses ionospheric scintillation;
+%     the tropospheric term is not substituted.
 %
 %     This implementation is not yet complete and is work under progress
 %
@@ -392,15 +397,29 @@ classdef P619
             % The time percentage p2 applies to the scintillation fade or
             % enhancement only, not to Nwet.
 
+            %
+            % Eq. (14) takes A_s from ionospheric scintillation below 10 GHz
+            % and from tropospheric scintillation above. Ionospheric
+            % scintillation (Section 2.5.1, Rec. ITU-R P.531) is not
+            % implemented, so A_s = 0 below 10 GHz rather than substituting
+            % the tropospheric term. At exactly 10 GHz, where eq. (14) is
+            % silent (KI-P619-6-012), the tropospheric term is used, as
+            % Section 2.5.1 allows ionospheric scintillation to be ignored
+            % from 10 GHz (ported from alastairUK cc71c6b).
+
             Ast = 0;
             Nwet = NaN;
             if (opts.scintillation)
-                if ~isempty(opts.Nwet)
-                    Nwet = opts.Nwet;
+                if (fGHz < 10)
+                    warning('tl_p619_single: ionospheric scintillation (Rec. ITU-R P.531) is not implemented; A_s = 0 below 10 GHz.');
                 else
-                    Nwet = get_interp2_Nwet_Annual_time_location(obj, 50, lon_e, lat_e);
+                    if ~isempty(opts.Nwet)
+                        Nwet = opts.Nwet;
+                    else
+                        Nwet = get_interp2_Nwet_Annual_time_location(obj, 50, lon_e, lat_e);
+                    end
+                    Ast = tropospheric_scintillation(obj, fGHz, p2, Nwet, theta_0, Ga);
                 end
-                Ast = tropospheric_scintillation(obj, fGHz, p2, Nwet, theta_0, Ga);
             end
 
             %% Diffraction/ducting loss due to specific obstruction (Section 2.6)
