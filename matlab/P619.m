@@ -953,6 +953,36 @@ classdef P619
 
         end
 
+        function Abs = beam_spreading_loss_834_9(obj, theta0, h)
+            % beam_spreading_loss_834_9 Beam spreading term using fixed sign (no +/-).
+            %
+            % Rec. ITU-R P.834-9, Section 5: Abs = -10*log10(B) with B
+            % defined by equation (16). (Ported from alastairUK/James
+            % Parker 22cc631; beam_spreading_loss keeps |10 log B|, which
+            % gives the same value whenever B < 1.)
+            %
+            % Inputs:
+            %   theta0 (deg) : elevation angle of line connecting Tx/Rx points (can be < 0 if below horizon)
+            %   h      (km)  : altitude of the lower point above sea level
+            %
+            % Output:
+            %   Abs (dB)     : beam spreading term (can be negative if B > 1)
+
+            den = 1.728  + 0.5411 .*theta0  + 0.03723.*theta0.^2  + ...
+                h * (0.1815 + 0.06272.*theta0  + 0.0138 .*theta0.^2) + ...
+                h.^2 .* (0.01727 + 0.008288.*theta0);
+
+            nom = 0.5411 + 0.07446.*theta0 + h .* (0.06272 + 0.0276.*theta0) + h.^2 * 0.008288;
+
+            B = 1 - nom./den.^2;
+
+            if any(B <= 0)
+                error('beam_spreading_loss_834_9:InvalidB', 'B must be > 0 to compute log10(B).');
+            end
+
+            Abs = -10*log10(B);
+        end
+
         %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
         %               Section 2.5.1: Ionospheric scintillation                  %
         %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
