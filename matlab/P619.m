@@ -3031,7 +3031,12 @@ classdef P619
             % Step 5: Calculate the total power scattered from the cylinder
             % representing the unwanted beam
 
-            Pscat = 10*log10(10.^(0.1*Pin) - 10.^(0.1*Pout));    %(64)
+            % Equation (64) rewritten as Pin + 10 log(1 - 10^(-0.1 (Pin - Pout)))
+            % using expm1, so a small rain attenuation does not lose its
+            % significant digits in the subtraction. With no attenuation
+            % (Pin = Pout) Pscat = -Inf: no power is scattered.
+
+            Pscat = Pin + 10*log10(-expm1(-0.1*log(10)*(Pin - Pout)));   %(64)
 
             % Step 6: Assuming that the rain scatter is isotropic,
             % calculate the scattered e.i.r.p. within the common volume
