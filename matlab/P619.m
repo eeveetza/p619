@@ -1114,6 +1114,15 @@ classdef P619
             % Outputs:
             % Jmin        dB       float    Minimum diffraction loss (amplitude sum), (71)
             % Jav         dB       float    Average diffraction loss (power sum), (72)
+            %
+            % The model is for a receiver in the shadow of the screen. An
+            % edge with nu <= -0.78 means the ray passes clear of that edge,
+            % its j is 1, and J_min or J_av can come out negative; a warning
+            % is given.
+
+            if any([nu_top, nu_left, nu_right] <= -0.78)
+                warning('P619:screenNotShadowed', 'finite_width_screen_loss: an edge has nu <= -0.78, so the ray is not in the shadow of the whole screen; J_min and J_av may be negative.');
+            end
 
             j = 10.^([knife_edge_loss(obj, nu_top), knife_edge_loss(obj, nu_left), ...
                       knife_edge_loss(obj, nu_right)] / 20);
