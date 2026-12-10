@@ -1809,8 +1809,13 @@ classdef P619
                     % antennas is free from ducting. If a standard atmosphere
                     % is being used, ducting does not occur
 
+                    % NOTE: equation (43) as printed in P.619-6 repeats equation
+                    % (38) of C.4 (phi_s, Hs); for the ascending ray launched
+                    % from the earth station the invariant is
+                    % (Re + He) n(He) cos(phi_e), which is used here
+                    % (proposed correction of (43), see the WP 3M contribution).
                     if (~std_atm)
-                        eq43 = ((rs * ns) ./ (r(1:end-1) .* n) ) * cosd(phi_s);  %(43)
+                        eq43 = ((re * ne) ./ (r(1:end-1) .* n) ) * cosd(phi_e);  %(43) corrected
                         if any( eq43 >= 1 )
                             Ag = 1e20;
                             return
