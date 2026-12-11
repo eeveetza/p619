@@ -62,10 +62,10 @@ Recommendation text is ambiguous, the choice made is listed under *Conventions*.
 
 | File | P.619-6 | Inputs → outputs |
 |---|---|---|
-| `01_free_space.csv` | §2.1 eq. (1) | f, d → Lbfs |
+| `01_free_space.csv` | §2.1 eq. (1) with 92.4 (draft revision) | f, d → Lbfs |
 | `02_depolarisation.csv` | §2.2.1, §2.2.3 eqs. (2a), (2b), (6) | XPD → Ax, Ac, Axq |
-| `03_faraday.csv` | §2.2.2 eqs. (3a), (3b) (labels swapped), (4) | f, Bav, NT → θF, AxF, AcF |
-| `04_beam_spreading.csv` | §2.4.2 (P.834 §5) | θ0, h → Abs |
+| `03_faraday.csv` | §2.2.2 eqs. (3a), (3b) (labels swapped, \|sin\|, \|cos\|), (4) | f, Bav, NT → θF, AxF, AcF |
+| `04_beam_spreading.csv` | §2.4.2 (P.834 §5), 0 for θ0 ≥ 10° or h ≥ 5 km | θ0, h → Abs |
 | `05_geometry_attA.csv` | Att. A eqs. (18)–(24) | Hs, Ht, φs, φt, δ → Dts, θ0, ψ |
 | `06_attB_fs_to_apparent.csv` | Att. B eqs. (25)–(26) | Ht, θ0 → θ |
 | `07_attB_apparent_to_fs.csv` | Att. B eqs. (27)–(28) | Ht, θ → θ0 |
@@ -79,7 +79,7 @@ Recommendation text is ambiguous, the choice made is listed under *Conventions*.
 | `15_ray_height_attE.csv` | Att. E eqs. (51)–(59) | Ht, θ, Dc → Hr |
 | `16_ducting_ldtb.csv` | §2.6 eqs. (13)–(13e) | f, p, φ, θhoz, dhoz, Ld → Ldtb |
 | `17_end_to_end_eq14.csv` | §3.1 eq. (14) | scenario → Dts, θ0, θ, Lbfs, Ag, Abs, As, Ldtb, Lb |
-| `18_precip_scatter_attF.csv` | Att. F eqs. (60a)–(67) | P_int, f, r1, r2, Ptx, G, dtx, drx, γg, cylinder, θ, θpath, R, τ → L1, L2, S, Pin, γr, Pout, Pscat, Peirps, Fnis, Ptxs, decision |
+| `18_precip_scatter_attF.csv` | Att. F eqs. (60a)–(67) as revised | P_int, f, r1, r2, Ptx, G, dtx, drx, Ag,tx, Ag,rx, Grx, cylinder, θ, θpath, R, τ → L1, L2, S, Pin, γr, Pout, Pscat, Peirps, Fnis, Ptxs, decision |
 | `19_fresnel_knife_edge.csv` | §2.6 eqs. (12a), (12b); P.526-16 eq. (31) | h, d1, f → ν, R1, J(ν) |
 | `20_finite_width_screen.csv` | §2.6; P.526-16 §5.1 eqs. (71), (72) | νtop, νleft, νright → Jmin, Jav |
 | `21_terrain_ldtb.csv` | §2.6, Att. E, eq. (13); P.452-18 (137), (141); single knife-edge method | f, p, φ, Ht, θ, ae, ridge profile → νmax, dmax, hmax, Ld, θhoz, dhoz, Ldtb |
@@ -124,7 +124,8 @@ Every file has an `id` column (1-based) and a `source` column; `17_end_to_end_eq
 * **Faraday.** θF from eq. (4); AxF, AcF from eqs. (3a), (3b) with the printed labels swapped
   (KI-P619-6-003, ported from alastairUK 9885bc3): AxF = −20 log sin θF, AcF = −20 log cos θF.
   As printed, (3a) gives AxF = 0 for θF = 0 while (2a) with XPD = −20 log tan θF gives Ax → ∞;
-  the two are only consistent with the labels swapped. Test cases keep 0 < θF < π/2.
+  the two are only consistent with the labels swapped. As in the draft revision, |sin θF| and
+  |cos θF| are used, so θF > π/2 (three rows) gives real attenuations.
 
 * **Attachment F – suspected typo in eq. (60b).** P.619-6 prints
   L2 = max(L1·cos θ, 2·r1·**sin** θ). The vectors use **2·r1/sin θ**: it is the length of cylinder 2
@@ -134,10 +135,14 @@ Every file has an `id` column (1-based) and a `source` column; `17_end_to_end_eq
   for r1 = r2 (by 1.5 dB at θ = 45°). Rows 3/4 and 7/8 of `18_precip_scatter_attF.csv` are such
   equal-beam pairs and must give identical Ptxs. Reported to ITU-R WP 3M.
 * **Attachment F – other conventions.** θ is the scatter angle (10° ≤ θ ≤ 90°). γr from
-  P.838-3 with the path inclination θpath and polarisation tilt τ given as inputs (0° horizontal,
-  90° vertical, 45° circular). γg is an input and multiplies dtx and drx as written in (61) and
-  (67). Ptxs is computed as written in (67), i.e. without a receive-antenna gain. The rain-cell
-  validity condition (common-volume extent ≤ 6600·R^−0.08 m) is not evaluated. `full_calc` = 1
+  P.838-3 with the elevation θpath of the unwanted beam axis and its polarisation tilt τ given as
+  inputs (0° horizontal, 90° vertical, 45° circular, or any other tilt). As in the draft revision
+  (Issues 3.28 and 3.29), the gaseous attenuations Ag,tx and Ag,rx along the two paths are inputs
+  and replace γg·dtx and γg·drx in (61) and (67), and (67) includes the gain Grx of the
+  interfered-with antenna. Row 13 has the unwanted transmitter on a GSO satellite. Outside
+  10° ≤ θ ≤ 90° (rows 15, 16) the test is not applicable and `full_calc` = 1 whatever Ptxs.
+  The rain-cell validity condition (common-volume extent ≤ 6600·R^−0.08 m) is not evaluated.
+  `full_calc` = 1
   when Pint − Ptxs < 20 dB; Pint is set 5 dB either side of that threshold.
 
 * **§2.6 diffraction/ducting.**
@@ -228,7 +233,7 @@ Every file has an `id` column (1-based) and a `source` column; `17_end_to_end_eq
 
 ## Status of P619.m (branch `dev`)
 
-All 2833 values pass (with the P.836-6 and P.453-14 maps; without them 631 values are not provided). (θF and σ, 96 values, are returned as additional optional outputs of `faraday_co_and_cross_polar_attenuation` and `tropospheric_scintillation` since this revision.)
+All 2899 values pass (with the P.836-6 and P.453-14 maps; without them 631 values are not provided). (θF and σ, 96 values, are returned as additional optional outputs of `faraday_co_and_cross_polar_attenuation` and `tropospheric_scintillation` since this revision.)
 
 Earlier failures and their fixes in `P619.m`:
 

@@ -718,18 +718,20 @@ classdef P619Tests < matlab.unittest.TestCase
 
         function test_precipitation_scatter_limits(testCase)
             % Test: test_precipitation_scatter_limits
-            % ITU-R P.619-6 Attachment F: r1 <= r2, a scatter angle in
-            % (0, 180) deg, a warning outside 10-90 deg, and no scattered
-            % power without rain (Eq (64) gives -Inf, not an error).
+            % ITU-R P.619-6 Attachment F, as amended in the draft revision:
+            % r1 <= r2, a scatter angle in (0, 180) deg, outside 10-90 deg
+            % the test is not applicable and a full calculation is required
+            % (Issue 3.31), and no scattered power without rain (Eq (64)
+            % gives -Inf, not an error).
 
             obj = testCase.ITURP619;
             Pint = -100; f = 20; r1 = 100; r2 = 200; Ptx = 100; G = 10; dtx = 10; drx = 10;
             [g0, gw] = obj.p676d11_ga(f, 1015, 3, 300);
-            gamma_g = g0 + gw;
-            cyl = 1; theta_path = 10; R_rain = 1; pol = 0;
+            Ag_tx = (g0 + gw) * dtx; Ag_rx = (g0 + gw) * drx; Grx = 0;
+            cyl = 1; theta_path = 10; R_rain = 1; tau = 0;
 
             calc = @(r1, r2, theta, R) obj.test_precipitation_scatter(Pint, f, r1, r2, Ptx, G, dtx, drx, ...
-                gamma_g, cyl, theta, theta_path, R, pol);
+                Ag_tx, Ag_rx, Grx, cyl, theta, theta_path, R, tau);
 
             testCase.verifyError(@() calc(r2, r1, 30, R_rain), ?MException, 'r1 > r2');
             testCase.verifyError(@() calc(r1, r2, 0, R_rain), ?MException, 'theta = 0');
@@ -739,10 +741,70 @@ classdef P619Tests < matlab.unittest.TestCase
             testCase.verifyEmpty(lastwarn, 'Warned inside 10-90 deg');
 
             lastwarn('');
-            calc(r1, r2, 5, R_rain);
+            [full, o] = calc(r1, r2, 5, R_rain);
             testCase.verifyNotEmpty(lastwarn, 'No warning for theta = 5 deg');
+            testCase.verifyTrue(full, 'Outside 10-90 deg a full calculation is required');
+            testCase.verifyFalse(o.applicable, 'Test reported as applicable at 5 deg');
 
             testCase.verifyFalse(calc(r1, r2, 30, 0), 'No rain should give no scatter');
+        end
+
+        function test_precipitation_scatter_grx_and_ag(testCase)
+            % Test: test_precipitation_scatter_grx_and_ag
+            % Draft revision of P.619-6, Eq (61) and (67): the gain Grx of
+            % the interfered-with antenna adds to Ptxs (Issue 3.28), and the
+            % gaseous attenuations Ag_tx, Ag_rx subtract from S and Ptxs
+            % (Issue 3.29). A tilt of 0 or 90 deg equals the horizontal or
+            % vertical polarization of Rec. ITU-R P.838.
+
+            obj = testCase.ITURP619;
+            args = {-120, 14.25, 150, 300, 10, 45, 6, 10};
+            tail = {1, 30, 10, 50};
+            [~, o0] = obj.test_precipitation_scatter(args{:}, 0, 0, 0, tail{:}, 0);
+            [~, o1] = obj.test_precipitation_scatter(args{:}, 0, 0, 40, tail{:}, 0);
+            testCase.verifyEqual(o1.Ptxs - o0.Ptxs, 40, 'AbsTol', 1e-12, 'Grx');
+            [~, o2] = obj.test_precipitation_scatter(args{:}, 1.5, 0.7, 0, tail{:}, 0);
+            testCase.verifyEqual(o0.S - o2.S, 1.5, 'AbsTol', 1e-12, 'Ag_tx in S');
+            testCase.verifyEqual(o0.Ptxs - o2.Ptxs, 2.2, 'AbsTol', 1e-12, 'Ag_tx and Ag_rx in Ptxs');
+            [gh, ~] = obj.specific_rain_attenuation_p838(50, 14.25, 10*pi/180, 0);
+            [gv, ~] = obj.specific_rain_attenuation_p838(50, 14.25, 10*pi/180, 1);
+            [~, oh] = obj.test_precipitation_scatter(args{:}, 0, 0, 0, tail{:}, 0);
+            [~, ov] = obj.test_precipitation_scatter(args{:}, 0, 0, 0, tail{:}, 90);
+            testCase.verifyEqual(oh.gamma_r, gh, 'RelTol', 1e-12, 'tau = 0');
+            testCase.verifyEqual(ov.gamma_r, gv, 'RelTol', 1e-12, 'tau = 90');
+        end
+
+        function gaseous_attenuation_slant_attachment_c(testCase)
+            % Test: gaseous_attenuation_slant_attachment_c
+            % Ag,tx and Ag,rx of Attachment F are computed with Attachment C
+            % between the common volume and the station (draft revision,
+            % Issue 3.29). The helper must equal Ag of tl_p619_single for the
+            % same ray, and the GSO example of Issue 3.29 gives about 0.21 dB
+            % at 20 GHz (gamma_g*d would give thousands of dB).
+
+            obj = testCase.ITURP619;
+            L = obj.tl_p619_single(20, [], true, 50, 0.5, 35786, 30, [], 360, 1, 0, 46.95, 0, 7.44, 50, 40);
+            testCase.verifyEqual(obj.gaseous_attenuation_slant(20, 0.5, 35786, 30), L.Ag, 'RelTol', 1e-12);
+            testCase.verifyEqual(obj.gaseous_attenuation_slant(20, 2, 35786, 30.8), 0.21, 'AbsTol', 0.005);
+            testCase.verifyError(@() obj.gaseous_attenuation_slant(20, 2, 1, 30), ?MException, 'H2 <= H1');
+        end
+
+        function faraday_magnitudes(testCase)
+            % Test: faraday_magnitudes
+            % Draft revision of P.619-6, Eq (3a), (3b) with |cos|, |sin|
+            % (Issue 3.6): real attenuations for theta_F > pi/2, and the two
+            % Faraday functions agree.
+
+            obj = testCase.ITURP619;
+            f = 0.2; Bav = 5e-5; NT = 1e17;           % theta_F = 2.95 rad, cos < 0
+            thetaF = 2.36e-14 * Bav * NT / f^2;
+            [Ax, Ac] = obj.faraday_co_and_cross_polar_attenuation(f, Bav, NT);
+            testCase.verifyTrue(isreal(Ax) && isreal(Ac), 'Complex attenuation');
+            testCase.verifyEqual(Ax, -20*log10(abs(sin(thetaF))), 'AbsTol', 1e-12);
+            testCase.verifyEqual(Ac, -20*log10(abs(cos(thetaF))), 'AbsTol', 1e-12);
+            [Ax2, Ac2] = obj.faraday_co_and_cross_polar_attenuation2(f, Bav, NT);
+            testCase.verifyEqual(Ax2, Ax, 'AbsTol', 1e-9);
+            testCase.verifyEqual(Ac2, Ac, 'AbsTol', 1e-9);
         end
 
         function p526_knife_edge_loss_eq31(testCase)

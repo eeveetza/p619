@@ -32,8 +32,9 @@ RE = 6371.0
 # ---------------------------------------------------------------------------
 
 def lbfs(f_ghz, d_km):
-    """Eq. (1)."""
-    return 92.45 + 20.0 * np.log10(f_ghz * d_km)
+    """Eq. (1), with the constant 92.4 of Rec. ITU-R P.525 and eq. (67) (draft
+    revision of P.619-6, Issue 3.34)."""
+    return 92.4 + 20.0 * np.log10(f_ghz * d_km)
 
 
 # ---------------------------------------------------------------------------
@@ -55,8 +56,9 @@ def faraday_rotation(f_ghz, bav_t, nt_m2):
 def faraday_attenuation(theta_f):
     """Eqs. (3a), (3b) with the printed labels swapped (KI-P619-6-003, alastairUK
     9885bc3): cross-polar Ax = -20 log sin(thetaF), co-polar Ac = -20 log cos(thetaF),
-    consistent with XPD = -20 log tan(thetaF) and eqs. (2a), (2b)."""
-    return -20.0 * np.log10(np.sin(theta_f)), -20.0 * np.log10(np.cos(theta_f))
+    consistent with XPD = -20 log tan(thetaF) and eqs. (2a), (2b). The magnitudes
+    of sin and cos are used since thetaF can exceed pi/2 (draft revision, Issue 3.6)."""
+    return -20.0 * np.log10(abs(np.sin(theta_f))), -20.0 * np.log10(abs(np.cos(theta_f)))
 
 
 def hydrometeor_depol_attenuation(xpd_db):
@@ -69,8 +71,11 @@ def hydrometeor_depol_attenuation(xpd_db):
 # ---------------------------------------------------------------------------
 
 def beam_spreading_loss(theta0_deg, h_km):
-    """Abs (dB, reported as a positive loss) for theta0 <= 10 deg, h <= 5 km."""
+    """Abs (dB, reported as a positive loss); 0 outside the validity range of
+    P.834-9 Sec. 5, i.e. for theta0 >= 10 deg or h >= 5 km (draft revision, Issue 2.3)."""
     t, h = theta0_deg, h_km
+    if t >= 10.0 or h >= 5.0:
+        return 0.0
     num = 0.5411 + 0.07446 * t + h * (0.06272 + 0.0276 * t) + h ** 2 * 0.008288
     den = (1.728 + 0.5411 * t + 0.03723 * t ** 2
            + h * (0.1815 + 0.06272 * t + 0.0138 * t ** 2)
@@ -366,23 +371,27 @@ def ldtb(f, p, lat, theta_hoz, d_hoz, ld):
 # Attachment F  Test for whether a precipitation-scatter calculation is needed
 # ---------------------------------------------------------------------------
 
-def precipitation_scatter_test(p_int, f, r1, r2, p_tx, g, d_tx, d_rx, gamma_g, cyl, theta, theta_path, r_rain, tau):
-    """Eqs. (60a)-(67). r1 <= r2 in m, d_tx/d_rx in km, theta = scatter angle (deg),
-    theta_path = path inclination for P.838 (deg), tau = polarisation tilt (deg).
+def precipitation_scatter_test(p_int, f, r1, r2, p_tx, g, d_tx, d_rx, ag_tx, ag_rx, g_rx, cyl, theta,
+                               theta_path, r_rain, tau):
+    """Eqs. (60a)-(67) as amended in the draft revision of P.619-6 (Issues 3.27-3.33).
+    r1 <= r2 in m, d_tx/d_rx in km, ag_tx/ag_rx = gaseous attenuation along the two
+    paths (dB), g_rx = gain of the interfered-with antenna (dBi), theta = scatter angle
+    (deg), theta_path = elevation of the unwanted beam axis for P.838 (deg),
+    tau = polarisation tilt (deg).
 
-    NOTE eq. (60b): P.619-6 prints 2*r1*sin(theta); 2*r1/sin(theta) is used here
-    (suspected typo, see ../README.md)."""
+    Eq. (60b) with 2*r1/sin(theta) (P.619-6 prints 2*r1*sin(theta)). Outside
+    10 <= theta <= 90 deg the test is not applicable and a full calculation is needed."""
     import itur.models.itu838 as itu838
     s, c = np.sin(np.radians(theta)), np.cos(np.radians(theta))
     l1 = 2.0 * r2 / s                                           # (60a)
     l2 = max(l1 * c, 2.0 * r1 / s)                              # (60b), division
     p_eirp = p_tx + g                                           # (61a)
-    s_pfd = p_eirp - 20.0 * np.log10(d_tx) - gamma_g * d_tx - 71.0   # (61)
+    s_pfd = p_eirp - 20.0 * np.log10(d_tx) - ag_tx - 71.0       # (61) as revised
     r_beam = r1 if cyl == 1 else r2
     p_in = s_pfd + 10.0 * np.log10(np.pi * r_beam ** 2)         # (62a), (62b)
     gamma_r = float(itu838.rain_specific_attenuation(r_rain, f, theta_path, tau).value)  # (63c)
     p_out = p_in - 0.001 * gamma_r * (l1 if cyl == 1 else l2)  # (63a), (63b)
-    p_scat = 10.0 * np.log10(10.0 ** (0.1 * p_in) - 10.0 ** (0.1 * p_out))  # (64)
+    p_scat = 10.0 * np.log10(10.0 ** (0.1 * p_in) - 10.0 ** (0.1 * p_out))  # (64), printed form
     if cyl == 1:
         p_eirps = p_scat                                        # (65a)
     else:
@@ -391,10 +400,11 @@ def precipitation_scatter_test(p_int, f, r1, r2, p_tx, g, d_tx, d_rx, gamma_g, c
         f_nis = 1e-3 * r_rain ** 0.4 * c * (2.0 * (f - 10.0) ** 1.6 - 2.5 * (f - 10.0) ** 1.7)  # (66)
     else:
         f_nis = 0.0
-    p_txs = p_eirps + f_nis - 20.0 * np.log10(d_rx * f) - gamma_g * d_rx - 92.4  # (67)
+    p_txs = p_eirps + f_nis + g_rx - 20.0 * np.log10(d_rx * f) - ag_rx - 92.4  # (67) as revised
+    applicable = 10.0 <= theta <= 90.0
     return dict(L1_m=l1, L2_m=l2, S_dBWm2=s_pfd, Pin_dBW=p_in, gamma_r_dBkm=gamma_r, Pout_dBW=p_out,
                 Pscat_dBW=p_scat, Peirps_dBW=p_eirps, Fnis_dB=f_nis, Ptxs_dBW=p_txs,
-                full_calc=1.0 if p_int - p_txs < 20.0 else 0.0)
+                full_calc=1.0 if (p_int - p_txs < 20.0 or not applicable) else 0.0)
 
 
 # ---------------------------------------------------------------------------

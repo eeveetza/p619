@@ -193,9 +193,9 @@ The required inputs are those of `tl_p619_single` without `p2` and `Ga`; `p` (%)
 | `d`, `h` | vector double | km, m | `[]` | Terrain profile, as for `tl_p619_single` |
 | `'Axp'` | scalar double | dB | 0 | Attenuation due to polarization (3 dB for arbitrary polarization, § 2.2) |
 | `'clutter'` | logical | | `false` | Earth-based station within urban/suburban clutter (`false`: L<sub>c</sub> = 0) |
-| `'clutterModel'` | string | | `'P.2108-2-draft'` | `'P.2108-2-draft'`: draft revision ITU-R P.2108-2 § 3.3 (0.5–100 GHz); `'P.2108-1'`: ITU-R P.2108-1 § 3.3 (10–100 GHz) |
-| `'hs'` | scalar double | m | | Ground station height above ground (≥ 1 m); required by `'P.2108-2-draft'` |
-| `'hm'` | scalar double | m | | Median clutter height (low-rise ≤ 8, mid-rise 8–20, high-rise > 20); required by `'P.2108-2-draft'` |
+| `'clutterModel'` | string | | `'P.2108-2'` | `'P.2108-2'`: ITU-R P.2108-2 § 3.3 (0.5–100 GHz; `'P.2108-2-draft'` is accepted as an alias); `'P.2108-1'`: ITU-R P.2108-1 § 3.3 (10–100 GHz) |
+| `'hs'` | scalar double | m | | Ground station height above ground (≥ 1 m); required by `'P.2108-2'` |
+| `'hm'` | scalar double | m | | Median clutter height (low-rise ≤ 8, mid-rise 8–20, high-rise > 20); required by `'P.2108-2'` |
 | `'pLc'` | scalar double | % | random | Percentage of locations for L<sub>c</sub> |
 | `'indoor'` | logical | | `false` | Indoor earth-based station (`false`: L<sub>be</sub> = 0) |
 | `'buildingType'` | integer | | 1 | ITU-R P.2109: 1 traditional, 2 thermally efficient |
@@ -254,7 +254,8 @@ All methods are called on an instance of the class, e.g. `p = P619; p.tl_free_sp
 | `p453_n`, `p453_Nwet` | ITU-R P.453 | Refractive index, wet term of refractivity |
 | `p836_rho_surface` | § 2.3; ITU-R P.836-6 Annex 1, ITU-R P.1144 | Surface water-vapour density exceeded for p % at a location and altitude |
 | `beam_clearance` | Attachment E, eqs. (51)–(59) | Ray height profile with atmospheric refraction |
-| `test_precipitation_scatter` | Attachment F, eqs. (60a)–(67) | Test whether a full precipitation-scatter calculation is needed, with all intermediate values |
+| `test_precipitation_scatter` | Attachment F, eqs. (60a)–(67) as revised | Test whether a full precipitation-scatter calculation is needed, with all intermediate values. Inputs include the gaseous attenuations A<sub>g,tx</sub>, A<sub>g,rx</sub> (dB, from Attachment C), the gain G<sub>rx</sub> of the interfered-with antenna and the polarization tilt τ (deg) |
+| `gaseous_attenuation_slant` | Attachment C | Attenuation due to atmospheric gases between two heights for a ray launched upwards at a given elevation (e.g. A<sub>g,tx</sub>, A<sub>g,rx</sub> of Attachment F) |
 | `specific_rain_attenuation_p838` | ITU-R P.838-3 | Specific rain attenuation (path inclination in radians) |
 
 ## Implementation notes
@@ -264,23 +265,26 @@ The points below are choices made where the text of the Recommendation is ambigu
 * **Attachment A, equations (23) and (24).** The elevation angle is computed as arctan(Z<sub>2</sub>/G<sub>ts</sub>) and the bearing from arctan(Y<sub>2</sub>/X<sub>2</sub>). P.619-6 defines atan2(x, y) = arctan(x/y), which applied literally to equations (23) and (24) gives the zenith angle and a wrong bearing.
 * **Attachment C.** Steps 4 to 6 are evaluated for all non-nadir paths. Layers follow ITU-R P.676 equation (16) up to 100 km; a space station above 100 km is treated as being in free space (n<sub>s</sub> = 1). The P.835 mixing-ratio floor (e/P ≥ 2·10<sup>−6</sup>) is applied to the water-vapour density. Case 2 (φ<sub>e</sub> < 0) uses the Newton iteration (46)–(47); rays that would pass below sea level return 10<sup>20</sup> dB.
 * **§ 2.6.** The ray from Attachment E is the direct ray of ITU-R P.526. For the slant-path method (P.526-16 § 4.6, default), heights relative to the ray are converted to along-ray and perpendicular coordinates with the path elevation. The single knife-edge method (largest ν along the ray) remains available. Equation (13b) uses the coefficient 0.198. Equation (13) is applied to terrain obstruction only.
-* **Attachment F, equation (60b).** `2*r1/sind(theta)` is used instead of the printed 2r<sub>1</sub> sin θ (suspected typographical error, reported to WP 3M): only the division keeps equations (65a) and (65b) consistent for beams of equal radius.
-* **§ 3.2.** L<sub>c</sub> and L<sub>be</sub> use the apparent elevation angle of the path. The draft revision P.2108-2 § 3.3 is the default clutter model.
+* **Attachment F** follows the draft revision of P.619-6 (Issues 3.27–3.33 of the contribution to WP 3M): `2*r1/sind(theta)` in equation (60b) instead of the printed 2r<sub>1</sub> sin θ (only the division keeps equations (65a) and (65b) consistent for beams of equal radius); the gaseous attenuations A<sub>g,tx</sub> and A<sub>g,rx</sub> along the two paths instead of γ<sub>g</sub>d in (61) and (67), passed in precomputed (computed with Attachment C between the height of the common volume and each station, e.g. with `gaseous_attenuation_slant`); the gain G<sub>rx</sub> of the interfered-with antenna in (67); P.838 coefficients for the elevation of the unwanted beam axis and its polarization tilt; equation (64) without loss of precision; outside 10° ≤ θ ≤ 90° the test is not applicable and a full calculation is requested. The horizontal extent of the common volume is not checked (not yet defined in the draft revision).
+* **§ 3.2.** L<sub>c</sub> and L<sub>be</sub> use the apparent elevation angle of the path. ITU-R P.2108-2 § 3.3 is the default clutter model and ITU-R P.2109-2 the building entry loss model.
 * **Tropospheric scintillation** (Attachment D, method of ITU-R P.618-12 § 2.4.1) uses the median (50 %) N<sub>wet</sub> of the ITU-R P.453-14 annual maps at the earth-based station (bilinear interpolation on the 0.75° grid; between map percentages, linear in log p), as in ITU-R P.618-14 and the ITU-R SG3 validation examples. The time percentage p<sub>2</sub> applies only to the fade/enhancement, not to N<sub>wet</sub>. Below 10 GHz, eq. (14) takes ionospheric scintillation (ITU-R P.531), which is not implemented: A<sub>s</sub> = 0 there, with a warning, and the tropospheric term is not substituted. At exactly 10 GHz the tropospheric term is used.
-* **Beam-spreading loss** is set to 0 outside the validity range of ITU-R P.834 § 5 (θ<sub>0</sub> > 10° or h > 5 km).
+* **Beam-spreading loss** is set to 0 outside the validity range of ITU-R P.834-9 § 5 (θ<sub>0</sub> ≥ 10° or h ≥ 5 km).
+* **Free-space loss, equation (1)**, uses the constant 92.4 of ITU-R P.525 and of equation (67), as proposed in the draft revision (Issue 3.34); results are 0.05 dB lower than with the printed 92.45.
+* **Faraday rotation, equations (3a) and (3b)**, use |cos θ<sub>F</sub>| and |sin θ<sub>F</sub>| (θ<sub>F</sub> can exceed π/2 at low frequencies).
+* **Attachment B** is applied for H<sub>t</sub> ≤ 3 km and −1° ≤ θ<sub>0</sub> ≤ 10°; outside that range refraction is neglected (θ = θ<sub>0</sub>), with a warning when θ<sub>0</sub> ≤ 10°.
 * **Gaseous attenuation** uses the line-by-line method of ITU-R P.676 Annex 1 with the spectroscopic data of P.676-11, as referenced in P.619-6.
 * **Time-percentage dependence of A<sub>g</sub>(p<sub>1</sub>)** (§ 2.3, § 4). Attachment C itself has no time percentage. Following § 2.3 (P.836 maps exceeded for a percentage of time; scaling ρ = ρ<sub>0</sub> exp(−h/2)) and § 4 (ρ<sub>0</sub> as input to Attachment C), A<sub>g</sub>(p<sub>1</sub>), the attenuation *not exceeded* for p<sub>1</sub> % of the time, is computed with the water-vapour density *exceeded* for q = 100 − p<sub>1</sub> % from ITU-R P.836-6 at the earth-based station (altitude H<sub>e</sub>), converted to the sea-level value ρ<sub>0</sub> = ρ<sub>s</sub> exp(H<sub>e</sub>/2) of the P.835 mean annual global reference profile. The P.836 maps cover 0.1 ≤ q ≤ 99 %; for p<sub>1</sub> < 1 % the 99 % value is used (with a warning). Only the water-vapour profile varies; temperature and dry pressure remain those of the reference atmosphere.
 
 ## Validation
 
-`validation/` contains implementation-independent test vectors (CSV) with inputs, expected outputs and tolerances. Where available, the expected values are taken from, or checked against, the ITU-R Study Group 3 validation examples (ITU-R P.676-13, P.618-14, P.838-3) and the SG3 Clutter and BEL workbook (draft P.2108-2).
+`validation/` contains implementation-independent test vectors (CSV) with inputs, expected outputs and tolerances. Where available, the expected values are taken from, or checked against, the ITU-R Study Group 3 validation examples (ITU-R P.676-13, P.618-14, P.838-3) and the SG3 Clutter and BEL workbook (P.2108-2).
 
 ```matlab
 cd matlab
 results = validate_p619();
 ```
 
-All 2833 values in the 29 vector files pass with the P.836-6 and P.453-14 maps processed; without them, the 631 values that need the maps are reported as not provided. To validate another implementation, only the adapter functions (`run_*`) at the end of `validate_p619.m` need to be rewritten. See [validation/README.md](validation/README.md) for details.
+All 2899 values in the 29 vector files pass with the P.836-6 and P.453-14 maps processed; without them, the 631 values that need the maps are reported as not provided. To validate another implementation, only the adapter functions (`run_*`) at the end of `validate_p619.m` need to be rewritten. See [validation/README.md](validation/README.md) for details.
 
 In addition, `P619Tests.m` holds the unit and regression tests of the alastairUK fork (see below), with their data in `matlab/testdata/`:
 
@@ -323,7 +327,6 @@ Not yet implemented:
 Other remarks:
 
 * Case 2 of Attachment C (φ<sub>e</sub> < 0) is implemented for the reference standard atmospheres only.
-* The clutter model of the draft revision ITU-R P.2108-2 is not yet published; P.2108-1 can be selected with `'clutterModel', 'P.2108-1'`.
 
 ## Software versions
 
@@ -347,5 +350,5 @@ The code was tested and runs on:
 * [Recommendation ITU-R P.836](https://www.itu.int/rec/R-REC-P.836/en)
 * [Recommendation ITU-R P.838](https://www.itu.int/rec/R-REC-P.838/en)
 * [Recommendation ITU-R P.1144](https://www.itu.int/rec/R-REC-P.1144/en)
-* [Recommendation ITU-R P.2108](https://www.itu.int/rec/R-REC-P.2108/en), draft revision P.2108-2: [Document 3/41](https://www.itu.int/md/meetingdoc.asp?lang=en&parent=R23-SG03-C-0041), implementation: [eeveetza/p2108](https://github.com/eeveetza/p2108/tree/dev)
+* [Recommendation ITU-R P.2108](https://www.itu.int/rec/R-REC-P.2108/en), implementation: [eeveetza/p2108](https://github.com/eeveetza/p2108/tree/dev)
 * [Recommendation ITU-R P.2109](https://www.itu.int/rec/R-REC-P.2109/en)

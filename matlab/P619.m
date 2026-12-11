@@ -38,7 +38,7 @@
 %     v5    09OCT26     Ivica Stevanovic, OFCOM         Section 3.2: tl_p619_multiple (eq. (15)),
 %                                                       cl_p2108_1 (P.2108-1 §3.3), aggregate_power;
 %                                                       bel_p2109 fixed (A undefined), obj arguments
-%                                                       Default clutter model: draft P.2108-2 §3.3
+%                                                       Default clutter model: P.2108-2 §3.3
 %     v6    10OCT26     Ivica Stevanovic, OFCOM         Ag(p1): water-vapour profile scaled with
 %                                                       P.836-6 (p836_rho_surface) or given rho0
 %     v7    10OCT26     Ivica Stevanovic, OFCOM         Nwet: median (50 %) value from the P.453-14 maps
@@ -48,6 +48,12 @@
 %                                                       14 corrections ported (see README, Contributions),
 %                                                       slant_path_terrain_profile, beam_spreading_loss_834_9;
 %                                                       eq. (43) for the ascending ray
+%     v9    11DEC26     Ivica Stevanovic, OFCOM         Aligned with the draft revision of P.619-6:
+%                                                       eq. (1) with 92.4; |sin|, |cos| in (3a), (3b);
+%                                                       Abs = 0 for theta0 >= 10 deg or h >= 5 km;
+%                                                       Attachment B range warning; Attachment F with
+%                                                       Ag_tx, Ag_rx, Grx, tilt tau, not-applicable
+%                                                       case; clutter model P.2108-2 (published)
 
 classdef P619
 
@@ -239,6 +245,13 @@ classdef P619
             theta = theta_0;
             if (He <= 3 && theta_0 >= -1 && theta_0 <= 10)
                 theta = fs2apparent(obj, theta_0, He);
+            elseif (theta_0 <= 10)
+                % Refraction is neglected outside the validity range of
+                % Attachment B (draft revision, Issue 3.24). Above 10 deg it
+                % is negligible anyway, so only warn at lower elevations.
+                warning('tl_p619_single:attachmentBRange', ...
+                    ['tl_p619_single: Attachment B is valid for Ht <= 3 km and -1 <= theta_0 <= 10 deg; ' ...
+                     'refraction is neglected (theta = theta_0).']);
             end
 
             %% Free-space basic transmission loss
@@ -267,8 +280,7 @@ classdef P619
                     if (fGHz >= 10)
                         Ax = 0;
                     else
-                        % TODO: This functions gives back complex values when
-                        % cos/sin of thetaF is negative.
+                        % |sin|, |cos| (Issue 3.6): real for any thetaF
                         [Ax, ~] = faraday_co_and_cross_polar_attenuation2(obj, fGHz, opts.Bav, opts.NT);
                     end
 
@@ -503,7 +515,9 @@ classdef P619
             % Lbfs        dB       float    Free space basic transmission loss
 
 
-            Lbfs = 92.45 + 20*log10(fGHz*dkm);                        % (1)
+            % Eq. (1) with the constant 92.4 of Rec. ITU-R P.525 and of eq. (67),
+            % as proposed in the draft revision of P.619-6 (Issue 3.34).
+            Lbfs = 92.4 + 20*log10(fGHz*dkm);                         % (1)
 
 
         end
@@ -733,14 +747,14 @@ classdef P619
             % thetaF      rad      float    Faraday rotation angle, eq. (4)
 
             thetaF = 2.36e-14 * Bav * NT ./ (f.^2);    % rad          % (4)
-            % TODO: cos(thetaF) and sin(thetaF) can be negative. In that
-            % case Ax and Ac are not defined. This is a problem
             % The printed labels of (3a) and (3b) are swapped
             % (KI-P619-6-003): the cross-polar attenuation uses sin and the
             % co-polar attenuation uses cos, consistent with XPD = -20 log tan
-            % and equations (2a), (2b) in faraday_co_and_cross_polar_attenuation2
-            Ax = -20*log10(sin(thetaF));                              % (3b) as corrected
-            Ac = -20*log10(cos(thetaF));                              % (3a) as corrected
+            % and equations (2a), (2b) in faraday_co_and_cross_polar_attenuation2.
+            % thetaF can exceed pi/2 at low frequencies, so the magnitudes of
+            % sin and cos are used, as in the draft revision (Issue 3.6).
+            Ax = -20*log10(abs(sin(thetaF)));                         % (3b) as corrected
+            Ac = -20*log10(abs(cos(thetaF)));                         % (3a) as corrected
 
         end
 
@@ -763,7 +777,7 @@ classdef P619
             % Ax, Ac      dB       float    Cross- and co-polar attenuation
 
             thetaF = 2.36e-14 * Bav * NT ./ (f.^2);    % rad           % (2)
-            xpd = -20 * log10(tan(thetaF));                            % (3)
+            xpd = -20 * log10(abs(tan(thetaF)));                       % (3), |tan| (Issue 3.6)
             [Ax, Ac] = co_and_cross_polar_attenuation(obj, xpd);
 
         end
@@ -953,7 +967,9 @@ classdef P619
             % The method is valid for theta <= 10 deg and h <= 5 km; outside
             % this range the beam spreading loss is negligible and set to 0.
 
-            Abs(theta > 10 | h > 5) = 0;
+            % Outside the validity range of P.834-9 Sec. 5 (theta0 < 10 deg,
+            % h < 5 km), Abs = 0 (draft revision, Issue 2.3)
+            Abs(theta >= 10 | h >= 5) = 0;
 
         end
 
@@ -3074,10 +3090,11 @@ classdef P619
         %     Test for whether precipitation-scatter calculation is necessary     %
         %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-        function [pr_scatt, out] = test_precipitation_scatter(obj, Pint, f, r1, r2, Ptx, G, dtx, drx, gamma_g, cyl, theta, theta_path, R_rain, pol)
+        function [pr_scatt, out] = test_precipitation_scatter(obj, Pint, f, r1, r2, Ptx, G, dtx, drx, Ag_tx, Ag_rx, Grx, cyl, theta, theta_path, R_rain, tau)
             %% test_precipitation_scatter Test whether a full precipitation-scatter calculation is necessary
             %
-            % Recommendation ITU-R P.619-6 Attachment F
+            % Recommendation ITU-R P.619-6 Attachment F, as amended in the
+            % draft revision (Issues 3.27 to 3.33)
             %
             % Inputs
             % Variable    Unit     Type     Description
@@ -3086,20 +3103,32 @@ classdef P619
             % r1,r2       m        float    Radii of the antenna beams at the -3 dB edges where the
             %                               boresights meet (r1 <= r2)
             % Ptx         dBW      float    Total radiated power of the unwanted transmitter
-            % G           dBi      float    Tx antenna gain in the direction of the common volume
+            % G           dBi      float    Gain of the unwanted transmitter in the direction of the common volume
             % dtx         km       float    Distance from the unwanted transmitter to the common volume
             % drx         km       float    Distance of the interfered-with antenna from the common volume
-            % gamma_g     dB/km    float    Specific attenuation due to atmospheric gases (Rec. ITU-R P.676)
+            % Ag_tx       dB       float    Attenuation due to atmospheric gases between the unwanted
+            %                               transmitter and the common volume (Attachment C between the
+            %                               two heights, e.g. gaseous_attenuation_slant), eq. (61),
+            %                               Issue 3.29
+            % Ag_rx       dB       float    Attenuation due to atmospheric gases between the common
+            %                               volume and the interfered-with antenna, eq. (67), Issue 3.29
+            % Grx         dBi      float    Gain of the interfered-with antenna in the direction of the
+            %                               common volume, eq. (67), Issue 3.28
             % cyl         -        int      1/2 - Denotes which cylinder represents the unwanted beam
-            % theta       deg      float    Scatter angle (method reliable for 10 <= theta <= 90 deg)
-            % theta_path  deg      float    Path inclination (elevation) used for Rec. ITU-R P.838
+            % theta       deg      float    Scatter angle (test applicable for 10 <= theta <= 90 deg)
+            % theta_path  deg      float    Elevation angle of the axis of the unwanted beam, used for
+            %                               the coefficients of Rec. ITU-R P.838, eq. (63c), Issue 3.30
             % R_rain      mm/h     float    Point rainfall rate for a 1 minute integration time exceeded for p% time
-            % pol         -        int      Polarization 0 = horizontal, 1 = vertical, 2 = circular
+            % tau         deg      float    Polarization tilt angle of the unwanted transmission relative
+            %                               to the horizontal (0 = horizontal, 90 = vertical,
+            %                               45 = circular), Rec. ITU-R P.838, Issue 3.30
+            %
             % Outputs:
             % pr_scatt    -        bool     If true, the full rain-scatter calculation should be conducted
+            %                               (always true when the test is not applicable, Issue 3.31)
             % out         -        struct   (optional) intermediate values L1, L2 (m), Peirp (dBW),
             %                               S (dBW/m^2), Pin, Pout (dBW), gamma_r (dB/km), Pscat,
-            %                               Peirps (dBW), Fnis (dB), Ptxs (dBW)
+            %                               Peirps (dBW), Fnis (dB), Ptxs (dBW), applicable (bool)
             %
             %     Rev   Date        Author                          Description
             %     -------------------------------------------------------------------------------
@@ -3107,29 +3136,39 @@ classdef P619
             %     v1    09OCT26     Ivica Stevanovic, OFCOM         (60b) with 2*r1/sin(theta) (suspected typo
             %                                                       in P.619-6); theta_path converted to
             %                                                       radians for P.838; intermediate outputs
+            %     v2    11DEC26     Ivica Stevanovic, OFCOM         Draft revision of P.619-6: Ag_tx and Ag_rx
+            %                                                       instead of gamma_g*d in (61), (67); Grx in
+            %                                                       (67); polarization tilt tau; full
+            %                                                       calculation outside 10-90 deg
             %
-            % The test should not be used if the horizontal extent of the
-            % common volume exceeds 6600*R_rain^-0.08 m (ITU-R P.619-6
-            % Attachment F). That extent depends on the orientation of the
-            % beams, which is not an input here, so the caller must check it.
+            % The test is also not applicable if the horizontal extent of the
+            % common volume exceeds 6600*R_rain^-0.08 m. The draft revision
+            % has yet to define that extent, which depends on the orientation
+            % of the beams (not an input here), so the caller must check it.
 
             % Validity checks, ITU-R P.619-6 Attachment F
+
             if (r1 > r2)
                 error('test_precipitation_scatter: r1 must not exceed r2 (r1 <= r2).');
             end
+
             if (theta <= 0 || theta >= 180)
                 error('test_precipitation_scatter: the scatter angle theta must be between 0 and 180 degrees.');
             end
-            if (theta < 10 || theta > 90)
-                warning('test_precipitation_scatter: the test is considered reliable only for 10 <= theta <= 90 degrees.');
+
+            applicable = (theta >= 10 && theta <= 90);
+            if ~applicable
+                warning('test_precipitation_scatter:notApplicable', ...
+                    ['test_precipitation_scatter: the test is applicable only for 10 <= theta <= 90 degrees; ' ...
+                     'a full precipitation-scatter calculation should be conducted.']);
             end
 
             % Step 1: Calculate the cylinder lengths
+
             L1 = 2 * r2 / sind(theta);    % (60a)
 
-            % SUSPECTED TYPO IN REC. ITU-R P.619-6, EQUATION (60b):
-            % The Recommendation prints L2 = max(L1*cos(theta), 2*r1*sin(theta)).
-            % This implementation uses 2*r1/sin(theta) (division), because:
+            % CORRECTED EQUATION (60b), draft revision (Issue 3.27):
+            % P.619-6 prints L2 = max(L1*cos(theta), 2*r1*sin(theta)).
             %  - 2*r1/sin(theta) is the length of cylinder 2 crossed by
             %    cylinder 1 (same construction as L1 = 2*r2/sin(theta) in (60a));
             %  - for equal beams (r1 = r2) the two cylinders are interchangeable,
@@ -3140,16 +3179,16 @@ classdef P619
             %    volume than from the whole cylinder);
             %  - with the division, r2^2*L2 >= r1^2*L1 always, so the volume
             %    ratio subtracted in (65b) is never negative.
-            % The issue has been reported to ITU-R WP 3M. Revert to
-            % 2*r1*sind(theta) if WP 3M confirms the printed form.
-            L2 = max(L1*cosd(theta), 2*r1/sind(theta));   % (60b), see note above
+
+            L2 = max(L1*cosd(theta), 2*r1/sind(theta));   % (60b) as corrected
 
             % Step 2: Calculate the power-flux density S in dBW incident
             % upon the circular end of the cylinder representing the
-            % unwanted beam
+            % unwanted beam. The gaseous attenuation Ag_tx along the path is
+            % used instead of gamma_g*dtx (Issue 3.29).
 
             Peirp = Ptx + G;     %(61a)
-            S = Peirp - 20*log10(dtx) - gamma_g*dtx - 71.0;     %(61)
+            S = Peirp - 20*log10(dtx) - Ag_tx - 71.0;     %(61) as revised
 
             % Step 3: Calculate the power entering the illuminated end of
             % the cylinder representing the unwanted beam, according to
@@ -3162,11 +3201,11 @@ classdef P619
             end
 
             % Step 4: Calculate the power leaving the other end of the
-            % cylinder representing the unwanted beam
-            % (specific_rain_attenuation_p838 expects the path inclination
-            % in radians)
+            % cylinder representing the unwanted beam. The P.838
+            % coefficients use the elevation of the axis of the unwanted
+            % beam and its polarization tilt (Issue 3.30).
 
-            [gamma_r, ~] = specific_rain_attenuation_p838(obj, R_rain, f, theta_path*pi/180, pol);   %(63c)
+            [gamma_r, ~] = specific_rain_attenuation_p838_tilt(obj, R_rain, f, theta_path*pi/180, tau*pi/180);   %(63c)
 
             if cyl == 1
                 Pout = Pin - 0.001 * gamma_r * L1;    %(63a)
@@ -3176,11 +3215,10 @@ classdef P619
 
             % Step 5: Calculate the total power scattered from the cylinder
             % representing the unwanted beam
-
-            % Equation (64) rewritten as Pin + 10 log(1 - 10^(-0.1 (Pin - Pout)))
-            % using expm1, so a small rain attenuation does not lose its
-            % significant digits in the subtraction. With no attenuation
-            % (Pin = Pout) Pscat = -Inf: no power is scattered.
+            % Equation (64) in the form Pin + 10 log(1 - 10^(-0.1 (Pin - Pout)))
+            % of the draft revision (Issue 3.33), evaluated with expm1 so a
+            % small rain attenuation does not lose its significant digits.
+            % With no attenuation (Pin = Pout) Pscat = -Inf: no power is scattered.
 
             Pscat = Pin + 10*log10(-expm1(-0.1*log(10)*(Pin - Pout)));   %(64)
 
@@ -3194,27 +3232,104 @@ classdef P619
             end
 
             % Step 7: Calculate a factor to account for non-isotropic
-            % scattering above 10 GHz
+            % scattering above 10 GHz (product 10^-3 * R^0.4, Issue 3.32)
 
             Fnis = 0;
-
             if (f > 10)
                 Fnis = 1e-3*R_rain.^0.4*cosd(theta)*(2*(f-10).^1.6 - 2.5*(f-10).^1.7);  %(66)
             end
 
             % Step 8: Estimate the unwanted scattered power received by the
-            % interfered-with antenna
+            % interfered-with antenna, including its gain Grx (Issue 3.28)
+            % and the gaseous attenuation Ag_rx along the path (Issue 3.29)
 
-            Ptxs = Peirps + Fnis - 20*log10(drx*f) - gamma_g*drx - 92.4;   %(67)
+            Ptxs = Peirps + Fnis + Grx - 20*log10(drx*f) - Ag_rx - 92.4;   %(67) as revised
 
-            pr_scatt = (Pint - Ptxs < 20);
+            pr_scatt = (Pint - Ptxs < 20) || ~applicable;
 
             out = struct('L1', L1, 'L2', L2, 'Peirp', Peirp, 'S', S, 'Pin', Pin, 'gamma_r', gamma_r, ...
-                         'Pout', Pout, 'Pscat', Pscat, 'Peirps', Peirps, 'Fnis', Fnis, 'Ptxs', Ptxs);
+                         'Pout', Pout, 'Pscat', Pscat, 'Peirps', Peirps, 'Fnis', Fnis, 'Ptxs', Ptxs, ...
+                         'applicable', applicable);
 
         end
 
-        function [gammaR, alpha] = specific_rain_attenuation_p838(obj, R, f, theta, pol )
+
+        function Ag = gaseous_attenuation_slant(obj, f, H1, H2, phi1, atm_type, rho0)
+            %% gaseous_attenuation_slant Attenuation due to atmospheric gases between two heights (Attachment C)
+            %
+            % Attenuation along the refracted ray between a lower point at
+            % height H1 and an upper point at height H2, launched upwards from
+            % the lower point at the elevation angle phi1, with the method of
+            % Attachment C (Case 1, ascending ray, no beamwidth test). Intended
+            % for Ag,tx and Ag,rx of Attachment F (draft revision, Issue 3.29):
+            % between the common volume and an earth-based or space station,
+            % the lower point being the station or the common volume,
+            % whichever is lower.
+            %
+            % Inputs
+            % Variable    Unit     Type     Description
+            % f           GHz      float    Frequency
+            % H1          km       float    Height of the lower point above sea level
+            % H2          km       float    Height of the upper point above sea level (H2 > H1);
+            %                               the atmosphere above 100 km is treated as free space
+            % phi1        deg      float    Elevation angle of the ray at the lower point (> 0)
+            % atm_type    -        int      Reference atmosphere of Rec. ITU-R P.835 (default 1:
+            %                               mean annual global)
+            % rho0        g/m^3    float    (optional) sea-level water-vapour density of the
+            %                               mean annual global reference profile (default 7.5)
+            %
+            % Outputs:
+            % Ag          dB       float    Attenuation due to atmospheric gases
+
+            if nargin < 6 || isempty(atm_type)
+                atm_type = 1;
+            end
+            if nargin >= 7 && ~isempty(rho0)
+                if (atm_type ~= 1)
+                    error('gaseous_attenuation_slant: rho0 requires atm_type = 1 (P.835 mean annual global reference atmosphere).');
+                end
+                obj.rho0 = rho0;
+            end
+            if ~(H2 > H1)
+                error('gaseous_attenuation_slant: H2 must be greater than H1.');
+            end
+            if ~(phi1 > 0)
+                error('gaseous_attenuation_slant: the elevation angle phi1 at the lower point must be positive.');
+            end
+
+            hl = p676_slant_path_geometry16(obj, H1, min(H2, 100));
+            hmid = 0.5*(hl(1:end-1) + hl(2:end));
+            [T, P, rho, n] = p835_std_atm_profiles(obj, hmid, atm_type);
+
+            % Lower point as the "earth station", the upper point as the
+            % "space station" with its antenna along the path (no beamwidth test)
+            Ag = atm_attenuation_E2s(obj, f, H1, H2, phi1, 0, 360, hl, rho, T, P, n, true, atm_type);
+        end
+
+
+        function [gammaR, alpha] = specific_rain_attenuation_p838(obj, R, f, theta, pol)
+            %p838 Recommendation ITU-R P.838-3 for horizontal, vertical or
+            %   circular polarization; see specific_rain_attenuation_p838_tilt
+            %   for any polarization tilt angle.
+            %
+            %     Input parameters:
+            %     R        -   Rain rate (mm/h)
+            %     f        -   Frequency (GHz): from 1 to 1000 GHz
+            %     theta    -   Path inclination (radians)
+            %     pol      -   Polarization 0 = horizontal, 1 = vertical, 2 = circular
+
+            if pol == 0 % horizontal polarization
+                tau = 0;
+            elseif (pol == 1) % vertical polarization
+                tau = pi/2;
+            else % circular polarization
+                tau = pi/4;
+            end
+            [gammaR, alpha] = specific_rain_attenuation_p838_tilt(obj, R, f, theta, tau);
+        end
+
+
+        function [gammaR, alpha] = specific_rain_attenuation_p838_tilt(obj, R, f, theta, tau)
             %p838 Recommendation ITU-R P.838-3
             %   This function computes the specific rain attenuation for
             %   a given rain rate, frequency, path inclination and polarization
@@ -3224,7 +3339,8 @@ classdef P619
             %     R        -   Rain rate (mm/h)
             %     f        -   Frequency (GHz): from 1 to 1000 GHz
             %     theta    -   Path inclination (radians)
-            %     pol      -   Polarization 0 = horizontal, 1 = vertical, 2 = circular
+            %     tau      -   Polarization tilt angle relative to the horizontal (radians):
+            %                  0 = horizontal, pi/2 = vertical, pi/4 = circular
             %
             %     Output parameters:
             %     gammaR -   specific rain attenuation (dB/km)
@@ -3234,19 +3350,6 @@ classdef P619
                 warning('Frequency out of valid band [1, 1000] GHz.');
             end
 
-            if pol == 0 % horizontal polarization
-
-                tau = 0;
-
-            elseif (pol == 1) % vertical polarization
-
-                tau = pi/2;
-
-            else % circular polarization
-
-                tau = pi/4;
-
-            end
 
             % Coefficients for kH
             Table1 = [  -5.33980 -0.10008 1.13098
@@ -3596,11 +3699,12 @@ classdef P619
             % 'clutter'      -      logical  Earth-based station within urban/suburban clutter
             %                                (default false: Lc = 0)
             % 'pLc'          %      float    Percentage of locations for Lc (default: random)
-            % 'clutterModel' -      string   'P.2108-2-draft' (default): cl_p2108_3, draft revision
+            % 'clutterModel' -      string   'P.2108-2' (default): cl_p2108_3, Rec. ITU-R
             %                                P.2108-2 §3.3 (0.5-100 GHz), needs 'hs' and 'hm'
+            %                                ('P.2108-2-draft' is accepted as an alias)
             %                                'P.2108-1': cl_p2108_1, P.2108-1 §3.3 (10-100 GHz)
-            % 'hs'           m      float    Ground station height above ground (>= 1 m), 'P.2108-2-draft'
-            % 'hm'           m      float    Median clutter height, 'P.2108-2-draft': low-rise <= 8,
+            % 'hs'           m      float    Ground station height above ground (>= 1 m), 'P.2108-2'
+            % 'hm'           m      float    Median clutter height, 'P.2108-2': low-rise <= 8,
             %                                mid-rise 8..20, high-rise > 20
             % 'indoor'       -      logical  Indoor earth-based station (default false: Lbe = 0)
             % 'buildingType' -      int      1 - traditional (default), 2 - thermally efficient
@@ -3632,7 +3736,7 @@ classdef P619
             addParameter(iP, 'Axp', 0, @(x) isnumeric(x) && isscalar(x));
             addParameter(iP, 'clutter', false, @(x) islogical(x) || isnumeric(x));
             addParameter(iP, 'pLc', [], @(x) isempty(x) || (isnumeric(x) && isscalar(x) && x > 0 && x < 100));
-            addParameter(iP, 'clutterModel', 'P.2108-2-draft', @(x) any(strcmpi(x, {'P.2108-1', 'P.2108-2-draft'})));
+            addParameter(iP, 'clutterModel', 'P.2108-2', @(x) any(strcmpi(x, {'P.2108-1', 'P.2108-2', 'P.2108-2-draft'})));
             addParameter(iP, 'hs', [], @(x) isempty(x) || isnumeric(x));
             addParameter(iP, 'hm', [], @(x) isempty(x) || isnumeric(x));
             addParameter(iP, 'indoor', false, @(x) islogical(x) || isnumeric(x));
@@ -3664,9 +3768,9 @@ classdef P619
                 switch upper(opts.clutterModel)
                     case 'P.2108-1'
                         Lc = cl_p2108_1(obj, fGHz, S.theta, pLc);
-                    case 'P.2108-2-DRAFT'
+                    case {'P.2108-2', 'P.2108-2-DRAFT'}
                         if isempty(opts.hs) || isempty(opts.hm)
-                            error(['tl_p619_multiple: the default clutter model (draft P.2108-2 §3.3) requires ' ...
+                            error(['tl_p619_multiple: the default clutter model (P.2108-2 §3.3) requires ' ...
                                    'the ground station height ''hs'' and the median clutter height ''hm'' (m); ' ...
                                    'alternatively use ''clutterModel'', ''P.2108-1''.']);
                         end
@@ -3707,9 +3811,9 @@ classdef P619
         end
 
         function Lces = cl_p2108_3(obj, f, theta, p, h, hm)
-            %cl_loss3 clutter loss according to the draft revision P.2108-2 §3.3
-            %   (Document 3/41(Rev.2); not yet published, the model in force is
-            %   P.2108-1 §3.3, see cl_p2108_1). Aligned with the reference
+            %cl_loss3 clutter loss according to Rec. ITU-R P.2108-2 (11/2026) §3.3
+            %   (implemented from the draft revision, Document 3/41(Rev.2); the
+            %   earlier P.2108-1 §3.3 model is cl_p2108_1). Aligned with the reference
             %   implementation github.com/eeveetza/p2108 (branch dev), which
             %   reproduces the SG3 Clutter and BEL workbook.
             %   L = cl_p2108_3(f, theta, p, h, hm)

@@ -252,11 +252,13 @@ fields = {'L1', 'L2', 'S', 'Pin', 'gamma_r', 'Pout', 'Pscat', 'Peirps', 'Fnis', 
 for k = 1:numel(names)
     out.(names{k}) = NaN(n, 1);
 end
-pol_of_tau = containers.Map({0, 90, 45}, {0, 1, 2});   % P619.m: 0 = h, 1 = v, 2 = circular
 for i = 1:n
+    % rows outside 10-90 deg check the not-applicable case and warn by design
+    ws = warning('off', 'test_precipitation_scatter:notApplicable');
     [full, o] = p.test_precipitation_scatter(r.Pint_dBW(i), r.f_GHz(i), r.r1_m(i), r.r2_m(i), ...
-        r.Ptx_dBW(i), r.G_dBi(i), r.dtx_km(i), r.drx_km(i), r.gamma_g_dBkm(i), r.cyl(i), ...
-        r.theta_deg(i), r.theta_path_deg(i), r.R_mmh(i), pol_of_tau(r.tau_deg(i)));
+        r.Ptx_dBW(i), r.G_dBi(i), r.dtx_km(i), r.drx_km(i), r.Ag_tx_dB(i), r.Ag_rx_dB(i), ...
+        r.Grx_dBi(i), r.cyl(i), r.theta_deg(i), r.theta_path_deg(i), r.R_mmh(i), r.tau_deg(i));
+    warning(ws);
     for k = 1:numel(fields)
         out.(names{k})(i) = o.(fields{k});
     end
@@ -328,7 +330,7 @@ end
 for i = 1:n
     args = {'Axp', r.Axp_dB(i), 'clutter', r.clutter(i) == 1, 'indoor', r.indoor(i) == 1};
     if r.clutter(i) == 1
-        % default clutter model: draft P.2108-2 §3.3
+        % default clutter model: P.2108-2 §3.3
         args = [args, {'pLc', r.pLc_pct(i), 'hs', r.hs_m(i), 'hm', r.hm_m(i)}];
     end
     if r.indoor(i) == 1
