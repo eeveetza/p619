@@ -7,3 +7,6 @@ id,f_GHz,Bav_T,NT_el_per_m2,thetaF_rad,AxF_dB,AcF_dB,source
 6,4,5e-05,1e+18,0.07375,22.6526347844694,0.02364299259377,"eqs. (3a), (3b) with labels swapped, (4)"
 7,6,6e-05,1e+19,0.393333333333333,8.32991870747655,0.689977047706183,"eqs. (3a), (3b) with labels swapped, (4)"
 8,10,5e-05,1e+19,0.118,18.5825262722714,0.0606120203538336,"eqs. (3a), (3b) with labels swapped, (4)"
+9,0.2,5e-05,1e+17,2.95,14.4056280266974,0.160404688430652,"eqs. (3a), (3b) with labels swapped, (4); thetaF > pi/2, |sin|, |cos|"
+10,0.15,5e-05,1e+17,5.24444444444445,1.29221144897129,5.89460445866351,"eqs. (3a), (3b) with labels swapped, (4); thetaF > pi/2, |sin|, |cos|"
+11,0.3,4e-05,2e+17,2.09777777777778,1.26641715438077,5.9699075882239,"eqs. (3a), (3b) with labels swapped, (4); thetaF > pi/2, |sin|, |cos|"

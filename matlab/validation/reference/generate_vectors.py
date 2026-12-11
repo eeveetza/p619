@@ -58,17 +58,20 @@ write('02_depolarisation.csv', ['id', 'XPD_dB', 'Ax_dB', 'Ac_dB', 'Axq_dB', 'sou
 # 03 Faraday rotation, eqs. (3a), (3b), (4) ------------------------------------
 rows = []
 for f, bav, nt in [(0.1, 50e-6, 1e16), (0.4, 50e-6, 1e17), (1.0, 50e-6, 1e17), (1.5, 30e-6, 1e18),
-                   (2.0, 50e-6, 1e18), (4.0, 50e-6, 1e18), (6.0, 60e-6, 1e19), (10.0, 50e-6, 1e19)]:
+                   (2.0, 50e-6, 1e18), (4.0, 50e-6, 1e18), (6.0, 60e-6, 1e19), (10.0, 50e-6, 1e19),
+                   (0.2, 50e-6, 1e17), (0.15, 50e-6, 1e17), (0.3, 40e-6, 2e17)]:
     th = R.faraday_rotation(f, bav, nt)
-    if not 0.0 < th < np.pi / 2:
+    if not th > 0.0:
         continue
     axf, acf = R.faraday_attenuation(th)
-    rows.append((f, bav, nt, th, axf, acf, 'eqs. (3a), (3b) with labels swapped, (4)'))
+    note = '' if th < np.pi / 2 else '; thetaF > pi/2, |sin|, |cos|'
+    rows.append((f, bav, nt, th, axf, acf, 'eqs. (3a), (3b) with labels swapped, (4)' + note))
 write('03_faraday.csv', ['id', 'f_GHz', 'Bav_T', 'NT_el_per_m2', 'thetaF_rad', 'AxF_dB', 'AcF_dB', 'source'], rows)
 
 # 04 Beam spreading, P.834 §5 (P.619-6 §2.4.2) -------------------------------
-rows = [(t, h, R.beam_spreading_loss(t, h), 'P.834 §5') for h in (0.0, 0.5, 1.0, 2.0, 3.0, 5.0)
-        for t in (0.0, 0.5, 1.0, 2.0, 5.0, 10.0)]
+rows = [(t, h, R.beam_spreading_loss(t, h), 'P.834 §5' + ('; 0 for theta0 >= 10 deg or h >= 5 km' if (t >= 10 or h >= 5) else ''))
+        for h in (0.0, 0.5, 1.0, 2.0, 3.0, 4.9, 5.0)
+        for t in (0.0, 0.5, 1.0, 2.0, 5.0, 9.9, 10.0)]
 write('04_beam_spreading.csv', ['id', 'theta0_deg', 'h_km', 'Abs_dB', 'source'], rows)
 
 # 05 Attachment A geometry --------------------------------------------------
@@ -223,37 +226,49 @@ write('16_ducting_ldtb.csv', ['id', 'f_GHz', 'p_pct', 'lat_deg', 'theta_hoz_mrad
 
 # 18 Attachment F: precipitation-scatter test -------------------------------
 # Typical Earth-station / terrestrial geometries; r at the -3 dB beam edges.
-# Pint is set 5 dB either side of the decision threshold (Ptxs + 20 dB) so the
-# decision is robust to round-off. Pairs with r1 = r2 and cyl = 1 / 2 check
-# the symmetry that motivates the (60b) correction (identical Ptxs expected).
-cases_f = [  # f, r1, r2, Ptx, G, dtx, drx, gamma_g, cyl, theta, theta_path, R, tau
-    (5.0, 150.0, 400.0, 10.0, 45.0, 8.0, 15.0, 0.01, 1, 30.0, 5.0, 30.0, 0.0),
-    (10.0, 150.0, 400.0, 10.0, 45.0, 8.0, 15.0, 0.012, 2, 30.0, 5.0, 30.0, 90.0),
-    (14.25, 200.0, 200.0, 13.0, 50.0, 5.0, 12.0, 0.02, 1, 45.0, 10.0, 50.0, 45.0),
-    (14.25, 200.0, 200.0, 13.0, 50.0, 5.0, 12.0, 0.02, 2, 45.0, 10.0, 50.0, 45.0),
-    (20.0, 100.0, 300.0, 5.0, 55.0, 3.0, 20.0, 0.1, 1, 60.0, 20.0, 25.0, 90.0),
-    (20.0, 100.0, 300.0, 5.0, 55.0, 3.0, 20.0, 0.1, 2, 60.0, 20.0, 25.0, 90.0),
-    (28.0, 80.0, 80.0, 0.0, 60.0, 4.0, 6.0, 0.15, 1, 20.0, 30.0, 80.0, 0.0),
-    (28.0, 80.0, 80.0, 0.0, 60.0, 4.0, 6.0, 0.15, 2, 20.0, 30.0, 80.0, 0.0),
-    (30.0, 50.0, 500.0, -3.0, 52.0, 10.0, 2.0, 0.18, 2, 75.0, 2.0, 40.0, 45.0),
-    (40.0, 120.0, 250.0, 7.0, 48.0, 2.0, 7.0, 0.25, 1, 90.0, 45.0, 60.0, 90.0),
-    (40.0, 120.0, 250.0, 7.0, 48.0, 2.0, 7.0, 0.25, 2, 10.0, 45.0, 60.0, 0.0),
-    (50.0, 300.0, 300.0, 3.0, 50.0, 1.0, 1.5, 0.5, 2, 35.0, 60.0, 100.0, 45.0),
+# Draft revision of P.619-6: gaseous attenuation Ag,tx and Ag,rx along the two
+# paths (Issue 3.29), gain Grx of the interfered-with antenna (Issue 3.28),
+# polarisation tilt tau (Issue 3.30), test not applicable outside 10-90 deg
+# (Issue 3.31). Pint is set 5 dB either side of the decision threshold
+# (Ptxs + 20 dB) so the decision is robust to round-off. Pairs with r1 = r2
+# and cyl = 1 / 2 check the symmetry that motivates the (60b) correction.
+cases_f = [  # f, r1, r2, Ptx, G, dtx, drx, Ag_tx, Ag_rx, Grx, cyl, theta, theta_path, R, tau, note
+    (5.0, 150.0, 400.0, 10.0, 45.0, 8.0, 15.0, 0.08, 0.15, 0.0, 1, 30.0, 5.0, 30.0, 0.0, ''),
+    (10.0, 150.0, 400.0, 10.0, 45.0, 8.0, 15.0, 0.096, 0.18, 35.0, 2, 30.0, 5.0, 30.0, 90.0, ''),
+    (14.25, 200.0, 200.0, 13.0, 50.0, 5.0, 12.0, 0.1, 0.24, 40.0, 1, 45.0, 10.0, 50.0, 45.0, 'equal beams'),
+    (14.25, 200.0, 200.0, 13.0, 50.0, 5.0, 12.0, 0.1, 0.24, 40.0, 2, 45.0, 10.0, 50.0, 45.0, 'equal beams'),
+    (20.0, 100.0, 300.0, 5.0, 55.0, 3.0, 20.0, 0.3, 2.0, 0.0, 1, 60.0, 20.0, 25.0, 90.0, ''),
+    (20.0, 100.0, 300.0, 5.0, 55.0, 3.0, 20.0, 0.3, 2.0, 45.0, 2, 60.0, 20.0, 25.0, 90.0, ''),
+    (28.0, 80.0, 80.0, 0.0, 60.0, 4.0, 6.0, 0.6, 0.9, 50.0, 1, 20.0, 30.0, 80.0, 0.0, 'equal beams'),
+    (28.0, 80.0, 80.0, 0.0, 60.0, 4.0, 6.0, 0.6, 0.9, 50.0, 2, 20.0, 30.0, 80.0, 0.0, 'equal beams'),
+    (30.0, 50.0, 500.0, -3.0, 52.0, 10.0, 2.0, 1.8, 0.36, 30.0, 2, 75.0, 2.0, 40.0, 45.0, ''),
+    (40.0, 120.0, 250.0, 7.0, 48.0, 2.0, 7.0, 0.5, 1.75, 0.0, 1, 90.0, 45.0, 60.0, 90.0, ''),
+    (40.0, 120.0, 250.0, 7.0, 48.0, 2.0, 7.0, 0.5, 1.75, 42.0, 2, 10.0, 45.0, 60.0, 0.0, ''),
+    (50.0, 300.0, 300.0, 3.0, 50.0, 1.0, 1.5, 0.5, 0.75, 48.0, 2, 35.0, 60.0, 100.0, 45.0, ''),
+    (20.0, 400.0, 600.0, 15.0, 52.0, 38540.0, 8.0, 0.21, 0.35, 40.0, 1, 40.0, 30.8, 30.0, 45.0,
+     'unwanted transmitter on a GSO satellite, Ag,tx from Attachment C'),
+    (14.25, 150.0, 300.0, 10.0, 45.0, 6.0, 10.0, 0.1, 0.2, 40.0, 1, 30.0, 10.0, 50.0, 30.0, 'tilt 30 deg'),
+    (14.25, 150.0, 300.0, 10.0, 45.0, 6.0, 10.0, 0.1, 0.2, 40.0, 1, 5.0, 10.0, 50.0, 0.0,
+     'theta < 10 deg: not applicable, full calculation'),
+    (14.25, 150.0, 300.0, 10.0, 45.0, 6.0, 10.0, 0.1, 0.2, 40.0, 1, 120.0, 10.0, 50.0, 0.0,
+     'theta > 90 deg: not applicable, full calculation'),
 ]
 rows = []
-for k, (f, r1, r2, ptx, g, dtx, drx, gg, cyl, th, thp, rr, tau) in enumerate(cases_f):
-    ptxs = R.precipitation_scatter_test(0.0, f, r1, r2, ptx, g, dtx, drx, gg, cyl, th, thp, rr, tau)['Ptxs_dBW']
-    pint = round(ptxs + (15.0 if k % 2 == 0 else 25.0), 1)
-    o = R.precipitation_scatter_test(pint, f, r1, r2, ptx, g, dtx, drx, gg, cyl, th, thp, rr, tau)
-    rows.append((pint, f, r1, r2, ptx, g, dtx, drx, gg, cyl, th, thp, rr, tau,
+for k, (f, r1, r2, ptx, g, dtx, drx, agt, agr, grx, cyl, th, thp, rr, tau, note) in enumerate(cases_f):
+    ptxs = R.precipitation_scatter_test(0.0, f, r1, r2, ptx, g, dtx, drx, agt, agr, grx, cyl, th, thp, rr, tau)['Ptxs_dBW']
+    # outside 10-90 deg Pint is set so that the plain test alone would say "no"
+    pint = round(ptxs + (25.0 if (k % 2 == 1 or not 10.0 <= th <= 90.0) else 15.0), 1)
+    o = R.precipitation_scatter_test(pint, f, r1, r2, ptx, g, dtx, drx, agt, agr, grx, cyl, th, thp, rr, tau)
+    rows.append((pint, f, r1, r2, ptx, g, dtx, drx, agt, agr, grx, cyl, th, thp, rr, tau,
                  o['L1_m'], o['L2_m'], o['S_dBWm2'], o['Pin_dBW'], o['gamma_r_dBkm'], o['Pout_dBW'],
                  o['Pscat_dBW'], o['Peirps_dBW'], o['Fnis_dB'], o['Ptxs_dBW'], o['full_calc'],
-                 'eqs. (60a)-(67), (60b) with 2*r1/sin(theta)'))
+                 'eqs. (60a)-(67) as revised (Issues 3.27-3.33)' + ('; ' + note if note else '')))
 # equal-beam symmetry pairs: rows 3/4 and 7/8
-assert abs(rows[2][23] - rows[3][23]) < 1e-9 and abs(rows[6][23] - rows[7][23]) < 1e-9
+assert abs(rows[2][25] - rows[3][25]) < 1e-9 and abs(rows[6][25] - rows[7][25]) < 1e-9
+assert rows[-1][26] == 1.0 and rows[-2][26] == 1.0
 write('18_precip_scatter_attF.csv',
-      ['id', 'Pint_dBW', 'f_GHz', 'r1_m', 'r2_m', 'Ptx_dBW', 'G_dBi', 'dtx_km', 'drx_km', 'gamma_g_dBkm',
-       'cyl', 'theta_deg', 'theta_path_deg', 'R_mmh', 'tau_deg',
+      ['id', 'Pint_dBW', 'f_GHz', 'r1_m', 'r2_m', 'Ptx_dBW', 'G_dBi', 'dtx_km', 'drx_km', 'Ag_tx_dB', 'Ag_rx_dB',
+       'Grx_dBi', 'cyl', 'theta_deg', 'theta_path_deg', 'R_mmh', 'tau_deg',
        'L1_m', 'L2_m', 'S_dBWm2', 'Pin_dBW', 'gamma_r_dBkm', 'Pout_dBW', 'Pscat_dBW', 'Peirps_dBW',
        'Fnis_dB', 'Ptxs_dBW', 'full_calc', 'source'], rows)
 
@@ -365,7 +380,7 @@ for name, f, he, hs, la_s, lo_s, la_e, lo_e in scen:
         ag = R.ag_ascending(f, he, hs, th)
     else:
         _, ag = R.ag_negative_elevation(f, he, hs, th)
-    abs_ = R.beam_spreading_loss(th0, he) if (th0 <= 10.0 and he <= 5.0) else 0.0
+    abs_ = R.beam_spreading_loss(th0, he)
     lb = R.lbfs(f, d) + axp + ag + abs_
     directions = ['E2s', 's2E'] if th >= 0 else ['E2s']
     for dirn in directions:
@@ -400,7 +415,7 @@ scen15 = [  # name, f, He, Hs, lat_s, lon_s, lat_e, lon_e
     ('Bern-HAPS', 40.0, 0.55, 20.0, 47.5, 8.0, 46.95, 7.44),
 ]
 NAN = float('nan')
-variants = [  # Axp, clutter, model (2: draft P.2108-2 §3.3), hs, hm, pLc, indoor, building, pLbe
+variants = [  # Axp, clutter, model (2: P.2108-2 §3.3), hs, hm, pLc, indoor, building, pLbe
     (0.0, 0, 0, NAN, NAN, NAN, 0, 0, NAN),
     (0.0, 0, 0, NAN, NAN, NAN, 1, 1, 50.0),
     (3.0, 1, 2, 5.0, 8.0, 50.0, 1, 2, 90.0),
@@ -415,7 +430,7 @@ for name, f, he, hs, la_s, lo_s, la_e, lo_e in scen15:
     d, th0, _ = R.straight_line_geometry(hs, he, la_s, la_e, delta)
     th = R.fs_to_apparent(th0, he) if (he <= 3.0 and -1.0 <= th0 <= 10.0) else th0
     ag = R.ag_ascending(f, he, hs, th)
-    abs_ = R.beam_spreading_loss(th0, he) if (th0 <= 10.0 and he <= 5.0) else 0.0
+    abs_ = R.beam_spreading_loss(th0, he)
     lbfs = R.lbfs(f, d)
     for axp, clut, model, hs_, hm_, plc, indoor, bld, plbe in variants:
         lc = R.clutter_p2108_2(f, th, plc, hs_, hm_) if clut else 0.0
@@ -547,7 +562,7 @@ for name, f, he, hs, la_s, lo_s, la_e, lo_e in scen29:
     th = R.fs_to_apparent(th0, he) if (he <= 3.0 and -1.0 <= th0 <= 10.0) else th0
     assert th0 >= 5.0
     ag = R.ag_ascending(f, he, hs, th)
-    abs_ = R.beam_spreading_loss(th0, he) if (th0 <= 10.0 and he <= 5.0) else 0.0
+    abs_ = R.beam_spreading_loss(th0, he)
     # Below 10 GHz eq. (14) takes ionospheric scintillation, which is not part of these
     # vectors: As = 0 and Nwet is not evaluated (alastairUK cc71c6b). From 10 GHz the
     # tropospheric term is used.

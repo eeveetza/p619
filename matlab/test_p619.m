@@ -345,23 +345,32 @@ grid on
 
 
 %% TEST: Pro-forma Test Attachment F implementation
-% TODO
-Pint = -100;
-f = 20;
-r1 = 100;
-r2 = 200; 
-Ptx = 100;
-G = 10;
-dtx = 10;
+% Uplink of an earth station (unwanted transmitter) scattered by rain into
+% the beam of a terrestrial station (interfered-with receiver). Ag,tx and
+% Ag,rx are computed with Attachment C between the height of the common
+% volume and each station (draft revision of P.619-6, Issue 3.29).
+Pint = -100;        % interference threshold of the receiver (dBW)
+f = 20;             % GHz
+r1 = 100;           % beam radii at the common volume (m), r1 <= r2
+r2 = 200;
+Ptx = 10;           % power of the unwanted transmitter (dBW)
+G = 50;             % its gain towards the common volume (dBi)
+Hcv = 2;            % height of the common volume (km)
+Htx = 0.5;          % earth station: height (km) and elevation of its beam axis (deg)
+phi_tx = 30;
+Hrx = 0.1;          % terrestrial station: height (km) and distance to the common volume (km)
 drx = 10;
-[gamma_o, gamma_w] = p.p676d11_ga(f, 1015, 3, 300);
-gamma_g = gamma_o + gamma_w;
-cyl = 1;
-theta = 10;
-theta_path = 10;
-R_rain = 1;
-pol = 0; 
+phi_rx = asind((Hcv - Hrx)/drx);        % elevation towards the common volume (deg), flat-Earth estimate
+dtx = (Hcv - Htx)/sind(phi_tx);         % distance from the earth station to the common volume (km)
+Ag_tx = p.gaseous_attenuation_slant(f, Htx, Hcv, phi_tx);   % Attachment C
+Ag_rx = p.gaseous_attenuation_slant(f, Hrx, Hcv, phi_rx);   % Attachment C
+Grx = 30;           % gain of the interfered-with antenna towards the common volume (dBi)
+cyl = 1;            % the unwanted beam is cylinder 1
+theta = 40;         % scatter angle (deg)
+theta_path = phi_tx;  % elevation of the axis of the unwanted beam (deg), for P.838
+R_rain = 20;        % rain rate (mm/h)
+tau = 0;            % polarization tilt of the unwanted transmission (deg): horizontal
 
-pr_scatt = p.test_precipitation_scatter(Pint, f, r1, r2, Ptx, G, dtx, drx, gamma_g, cyl, theta, theta_path, R_rain, pol);
+pr_scatt = p.test_precipitation_scatter(Pint, f, r1, r2, Ptx, G, dtx, drx, Ag_tx, Ag_rx, Grx, cyl, theta, theta_path, R_rain, tau);
 
 
