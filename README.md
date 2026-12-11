@@ -284,7 +284,7 @@ cd matlab
 results = validate_p619();
 ```
 
-All 2899 values in the 29 vector files pass with the P.836-6 and P.453-14 maps processed; without them, the 631 values that need the maps are reported as not provided. To validate another implementation, only the adapter functions (`run_*`) at the end of `validate_p619.m` need to be rewritten. See [validation/README.md](validation/README.md) for details.
+All 2899 values in the 29 vector files pass with the P.836-6 and P.453-14 maps processed.
 
 In addition, `P619Tests.m` holds the unit and regression tests of the alastairUK fork (see below), with their data in `matlab/testdata/`:
 
